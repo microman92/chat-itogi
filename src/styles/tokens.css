@@ -1,0 +1,192 @@
+/*
+ * Токены дизайн-системы «Чат-Итоги»
+ * Тёмная редакционная палитра Telegram (ночной сланец + тёплый архивный белый + небесно-синий + янтарь).
+ * Светлая архивная бумага — под [data-theme='light'].
+ * Локальные шрифты в /fonts/ (OFL, CSP font-src 'self').
+ */
+
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/manrope-cyr.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/manrope-lat.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'Unbounded';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('/fonts/unbounded-cyr.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+@font-face {
+  font-family: 'Unbounded';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('/fonts/unbounded-lat.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/jbmono-cyr.woff2') format('woff2');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/jbmono-lat.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2190-2199,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Ночная редакционная палитра */
+  --g-main: #0e1116;
+  --g-alt: #141922;
+  --card: #171d27;
+  --card-elevated: #1f2735;
+  --g-dark: #141922;
+  --g-dark-surface: #1d2533;
+  --nav-bg: rgba(14, 17, 22, 0.94);
+
+  /* Типографика и границы */
+  --ink: #f2efe9;
+  --ink-soft: #cfd6e1;
+  --muted: #8f9bad;
+  --inv-ink: #f2efe9;
+  --inv-muted: #9aa7b8;
+  --hairline: rgba(242, 239, 233, 0.11);
+  --hairline-strong: rgba(242, 239, 233, 0.22);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  /* Небесно-синий Telegram (основное действие) и янтарь (акцент) */
+  --accent: #45a8f5;
+  --accent-hover: #64b8f8;
+  --accent-ink: #07131e;
+  --accent-soft: rgba(69, 168, 245, 0.14);
+  --accent-on-dark: #45a8f5;
+
+  --amber: #f0a948;
+  --amber-ink: #1a1103;
+  --amber-soft: rgba(240, 169, 72, 0.14);
+
+  /* Сигнальный оттенок для ошибок и пиков */
+  --signal: #f06a50;
+  --signal-soft: rgba(240, 106, 80, 0.14);
+  --night-bar: #5878a8;
+  --bar-default: #2b3545;
+  --switch-track-off: #2b3545;
+  --switch-thumb: #0e1116;
+  --pill-active-bg: #f2efe9;
+  --pill-active-ink: #0e1116;
+  --toast-bg: #1f2735;
+  --toast-ink: #f2efe9;
+
+  /* Локальные редакционные шрифты (/fonts/*.woff2) + системные фолбэки */
+  --font-display:
+    'Unbounded', var(--font-sans);
+  --font-sans:
+    'Manrope', 'Segoe UI Variable Text', 'SF Pro Text', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono:
+    'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  /* Единая шкала отступов */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 80px;
+
+  /* Радиусы */
+  --r-lg: 18px;
+  --r-md: 12px;
+  --r-sm: 8px;
+  --r-btn: 10px;
+  --r-pill: 999px;
+
+  /* Шапка и контейнер */
+  --nav-h: 68px;
+  --wrap-max: 1180px;
+
+  /* Микровзаимодействия */
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --shadow-window: 0 24px 54px -20px rgba(0, 0, 0, 0.65);
+  --shadow-hover: 0 12px 24px -14px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --g-main: #f6f5f0;
+  --g-alt: #eceae2;
+  --card: #ffffff;
+  --card-elevated: #ffffff;
+  --g-dark: #131922;
+  --g-dark-surface: #1d2533;
+  --nav-bg: rgba(246, 245, 240, 0.94);
+
+  --ink: #131922;
+  --ink-soft: #273242;
+  --muted: #536073;
+  --inv-ink: #f6f5f0;
+  --inv-muted: #c2cbd6;
+  --hairline: rgba(19, 25, 34, 0.11);
+  --hairline-strong: rgba(19, 25, 34, 0.22);
+  --card-highlight: none;
+
+  --accent: #1668c4;
+  --accent-hover: #1256a4;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(22, 104, 196, 0.11);
+  --accent-on-dark: #45a8f5;
+
+  --amber: #b45309;
+  --amber-ink: #ffffff;
+  --amber-soft: rgba(180, 83, 9, 0.11);
+
+  --signal: #c2410c;
+  --signal-soft: #fff1eb;
+  --night-bar: #335c8d;
+  --bar-default: #cbd5e1;
+  --switch-track-off: #cbd5e1;
+  --switch-thumb: #ffffff;
+  --pill-active-bg: #131922;
+  --pill-active-ink: #f6f5f0;
+  --toast-bg: #131922;
+  --toast-ink: #f6f5f0;
+
+  --shadow-window: 0 18px 42px -18px rgba(19, 25, 34, 0.14);
+  --shadow-hover: 0 12px 24px -12px rgba(19, 25, 34, 0.12);
+}

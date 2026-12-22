@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Local tooling / design skills
+.agents/
+.taste-skill/
+design-system/
+
+# Environment and logs
+.env
+.env.*
+*.log
+npm-debug.log*
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
