@@ -127,6 +127,44 @@ export function App() {
     }
   };
 
+  const handleLoadCoupleDemo = async () => {
+    setErrorCode(null);
+    setLoadingFileName('Демо-переписка любимых (встроенная)');
+    setLoadingFileSize(null);
+    setProgressPercent(15);
+    setProgressDetail(undefined);
+    setProgressStage('Готовим демо-чат для любимых…');
+    setScreen('loading');
+
+    try {
+      const demo = buildDemoExport();
+      const session = await clientRef.current!.loadExport(
+        demo,
+        'Демо-чат для любимых',
+        (percent, stage, detail) => {
+          setProgressDetail(detail);
+          setProgressPercent(percent);
+          setProgressStage(stage);
+        },
+        {
+          initialChatName: 'Аня и Саша — любимые (демо)',
+          initialStyle: 'love',
+        },
+      );
+      setChats(session.chats);
+      setFilters(session.defaultFilters);
+      setResult({ report: session.report, filters: session.defaultFilters });
+      setSourceLabel(session.sourceLabel);
+      setLargeFileWarning(false);
+      setScreen('ready');
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      const code = err instanceof AppError ? err.code : 'WORKER_ERROR';
+      setErrorCode(code);
+      setScreen('idle');
+    }
+  };
+
   const applyFilters = async (nextFilters: AnalysisFilters) => {
     setFilters(nextFilters);
     try {
@@ -254,6 +292,7 @@ export function App() {
           errorCode={errorCode}
           onSelectFile={(f) => void handleSelectFile(f)}
           onLoadDemo={() => void handleLoadDemo()}
+          onLoadCoupleDemo={() => void handleLoadCoupleDemo()}
           onDismissError={() => setErrorCode(null)}
         />
       )}

@@ -302,9 +302,9 @@ export function FilterBar({
           </span>
         </div>
 
-        <div className="aspect-switcher" role="group" aria-label="Стиль номинаций">
-          <span className="switch-hint">Стиль номинаций:</span>
-          {(['work', 'family', 'friends18'] as NominationStyle[]).map((styleKey) => {
+        <div className="aspect-switcher" role="group" aria-label="Режим и стиль номинаций">
+          <span className="switch-hint">Режим чата:</span>
+          {(['work', 'family', 'love', 'friends18'] as NominationStyle[]).map((styleKey) => {
             const isActive = (filters.nominationStyle ?? 'family') === styleKey;
             return (
               <button
@@ -312,6 +312,11 @@ export function FilterBar({
                 type="button"
                 className={isActive ? 'pill-toggle is-active' : 'pill-toggle'}
                 aria-pressed={isActive}
+                title={
+                  styleKey === 'love'
+                    ? 'Признания в любви, ласковые слова, сердечки, ритуалы и синхронность для любимых'
+                    : undefined
+                }
                 onClick={() => onChangeNominationStyle(styleKey)}
               >
                 {NOMINATION_STYLE_LABELS[styleKey]}

@@ -103,7 +103,8 @@ a {
   gap: var(--s-3);
   text-decoration: none;
   font-family: var(--font-display);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-weight: 700;
   font-size: 1.1875rem;
   letter-spacing: -0.015em;
@@ -128,7 +129,7 @@ a {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: var(--s-5);
+  gap: clamp(12px, 1.35vw, 20px);
 }
 
 .nav-link {
@@ -136,7 +137,8 @@ a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: 0.9375rem;
+  white-space: nowrap;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--muted);
   text-decoration: none;
@@ -170,6 +172,11 @@ a {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
+  flex-shrink: 0;
+}
+
+.nav-actions .btn {
+  white-space: nowrap;
 }
 
 .theme-btn {
@@ -1358,6 +1365,10 @@ a {
 
 .nom-card.tone-ink .nom-tag-dot {
   background: var(--night-bar);
+}
+
+.nom-card.tone-rose .nom-tag-dot {
+  background: var(--rose);
 }
 
 .nom-winner {
@@ -2714,6 +2725,342 @@ a {
 @media (max-width: 360px) {
   .brand-mark {
     display: none;
+  }
+}
+
+/* ---------- Секция «Любимые» (любовь и нежность) ---------- */
+.couple-note-box {
+  background: var(--card);
+  border: 1px solid var(--hairline-strong);
+  border-left: 3px solid var(--rose);
+  border-radius: var(--r-md);
+  padding: var(--s-4) var(--s-5);
+  display: grid;
+  gap: var(--s-1);
+}
+
+.couple-note-box p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.couple-confessions-card {
+  display: grid;
+  gap: var(--s-5);
+}
+
+.couple-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: var(--s-5);
+  align-items: center;
+}
+
+.couple-hero-stat {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.couple-big-number {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 5vw, 3.6rem);
+  line-height: 1.05;
+  color: var(--rose);
+  font-variant-numeric: tabular-nums;
+}
+
+.couple-hero-side {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.couple-split-block {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.couple-split-caption {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.couple-split-svg {
+  width: 100%;
+  height: 12px;
+  display: block;
+}
+
+.couple-split-track {
+  fill: var(--amber);
+  opacity: 0.38;
+}
+
+.couple-split-fill {
+  fill: var(--rose);
+}
+
+.couple-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.couple-split-legend .is-first strong {
+  color: var(--rose);
+}
+
+.couple-split-legend .is-second strong {
+  color: var(--amber);
+}
+
+.couple-breakdown {
+  display: grid;
+  gap: var(--s-2);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--hairline);
+}
+
+.couple-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.couple-breakdown-cell {
+  background: var(--g-alt);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: var(--s-3);
+  display: grid;
+  gap: 4px;
+}
+
+.couple-breakdown-cell.is-love {
+  border-color: var(--rose);
+  background: var(--rose-soft);
+}
+
+.couple-breakdown-cell span {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.couple-breakdown-cell strong {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.couple-breakdown-cell.is-love strong {
+  color: var(--rose);
+}
+
+.couple-pair-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+
+.couple-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.couple-inline-count {
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  line-height: 1;
+  color: var(--rose);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.couple-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--rose-soft);
+  border: 1px solid rgba(244, 114, 150, 0.28);
+  color: var(--ink);
+}
+
+.couple-chip strong {
+  color: var(--rose);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.couple-partner-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.couple-partner-col {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.couple-partner-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.couple-partner-words {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.couple-rituals-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.couple-ritual-cell {
+  background: var(--g-alt);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
+  padding: var(--s-3);
+  display: grid;
+  gap: 4px;
+}
+
+.couple-ritual-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.couple-ritual-value {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: var(--rose);
+  font-variant-numeric: tabular-nums;
+}
+
+.couple-ritual-leader {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.couple-balance-card {
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+}
+
+.couple-tenderness-row {
+  display: grid;
+  gap: var(--s-2);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.couple-tenderness-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.couple-sync-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: var(--s-5);
+  align-items: start;
+}
+
+.couple-sync-main,
+.couple-shared-side {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+}
+
+.couple-sync-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-3);
+}
+
+.couple-sync-score strong {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 4vw, 3rem);
+  line-height: 1;
+  color: var(--rose);
+  font-variant-numeric: tabular-nums;
+}
+
+.couple-sync-score span {
+  font-size: 0.875rem;
+  color: var(--muted);
+  max-width: 34ch;
+}
+
+.couple-sync-bars {
+  display: grid;
+  gap: 10px;
+}
+
+.couple-sync-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 190px) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.875rem;
+}
+
+.couple-sync-row strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+@media (max-width: 960px) {
+  .couple-hero-grid,
+  .couple-pair-grid,
+  .couple-sync-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .couple-breakdown-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .couple-partner-cols,
+  .couple-rituals-grid,
+  .couple-breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .couple-sync-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .couple-sync-row .word-bar-svg {
+    grid-column: 1 / -1;
+    order: 3;
   }
 }
 

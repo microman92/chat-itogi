@@ -7,7 +7,7 @@ export type AppErrorCode =
   | 'NO_MESSAGES'
   | 'WORKER_ERROR';
 
-export type NominationStyle = 'work' | 'family' | 'friends18';
+export type NominationStyle = 'work' | 'family' | 'love' | 'friends18';
 
 export interface RawTextEntity {
   type?: unknown;
@@ -274,7 +274,110 @@ export interface EmojiStat {
   count: number;
 }
 
-export type NominationTone = 'cobalt' | 'lime' | 'coral' | 'ink';
+export type NominationTone = 'cobalt' | 'lime' | 'coral' | 'ink' | 'rose';
+
+export interface CoupleParticipantCount {
+  participantId: string;
+  participantName: string;
+  count: number;
+}
+
+export interface CoupleCuteParticipant extends CoupleParticipantCount {
+  topWords: WordStat[];
+}
+
+export interface CoupleLoveConfessions {
+  totalMessages: number;
+  totalOccurrences: number;
+  loveDaysCount: number;
+  loveDayKeys: string[];
+  byParticipant: CoupleParticipantCount[];
+  firstConfession: {
+    dateKey: string;
+    hour: number;
+    participantId: string;
+    participantName: string;
+  } | null;
+  breakdown: {
+    love: number;
+    ambiguous: number;
+    negated: number;
+    other: number;
+  };
+}
+
+export interface CoupleCuteStats {
+  total: number;
+  topWords: WordStat[];
+  byParticipant: CoupleCuteParticipant[];
+}
+
+export interface CoupleHeartsStats {
+  total: number;
+  topEmojis: EmojiStat[];
+  byParticipant: CoupleParticipantCount[];
+}
+
+export type CoupleRitualKey =
+  | 'goodMorning'
+  | 'goodNight'
+  | 'missYou'
+  | 'kiss'
+  | 'hug'
+  | 'thanks'
+  | 'sorry';
+
+export interface CoupleRitualStat {
+  key: CoupleRitualKey;
+  label: string;
+  total: number;
+  byParticipant: CoupleParticipantCount[];
+}
+
+export interface CoupleSynchrony {
+  lowData: boolean;
+  index: number;
+  jaccardPercent: number;
+  cosinePercent: number;
+  stylePercent: number;
+  hourSimPercent: number;
+  lengthRatioPercent: number;
+  emojiRatioPercent: number;
+  laughRatioPercent: number;
+  questionRatioPercent: number;
+}
+
+export interface CoupleSharedWord {
+  word: string;
+  total: number;
+  counts: CoupleParticipantCount[];
+}
+
+export interface CoupleTendernessItem {
+  participantId: string;
+  participantName: string;
+  scorePer100: number;
+}
+
+export interface CoupleStats {
+  loveConfessions: CoupleLoveConfessions;
+  cuteWords: CoupleCuteStats;
+  hearts: CoupleHeartsStats;
+  rituals: CoupleRitualStat[];
+  pronouns: {
+    weCount: number;
+    iCount: number;
+    weSharePercent: number;
+  };
+  initiative: {
+    dayFirst: CoupleParticipantCount[];
+    conversationStarter: CoupleParticipantCount[];
+    totalConversations: number;
+  };
+  tenderness: CoupleTendernessItem[];
+  synchrony: CoupleSynchrony | null;
+  sharedLanguage: CoupleSharedWord[];
+}
 
 export interface NominationCard {
   id: string;
@@ -318,6 +421,7 @@ export interface AnalysisReport {
   milestones: TimelineMilestone[];
   fingerprints: ParticipantFingerprint[];
   quizQuotes: QuizQuoteCandidate[];
+  coupleStats?: CoupleStats;
   quizActivity?: Pick<GeneralStats, 'totalMessages' | 'totalWords' | 'busiestDay' | 'longestDayStreak' | 'peakHour' | 'peakHourMessages'> & {
     hourly: HourlyBucket[];
   };
@@ -334,6 +438,8 @@ export type WorkerRequest =
       requestId: number;
       rawExport: unknown;
       sourceLabel: string;
+      initialChatName?: string;
+      initialStyle?: NominationStyle;
     }
   | {
       type: 'analyze';

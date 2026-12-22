@@ -22,6 +22,50 @@ function portableReport(report: AnalysisReport): AnalysisReport {
     const counts = Object.entries(row.byParticipant).map(([id, count]) => [localId(id), count]);
     return { ...row, byParticipant: Object.fromEntries(counts) };
   }
+  const remapCountItem = <T extends { participantId: string }>(item: T): T => ({
+    ...item,
+    participantId: localId(item.participantId),
+  });
+  const coupleStats = report.coupleStats
+    ? {
+        ...report.coupleStats,
+        loveConfessions: {
+          ...report.coupleStats.loveConfessions,
+          byParticipant: report.coupleStats.loveConfessions.byParticipant.map(remapCountItem),
+          firstConfession: report.coupleStats.loveConfessions.firstConfession
+            ? {
+                ...report.coupleStats.loveConfessions.firstConfession,
+                participantId: localId(report.coupleStats.loveConfessions.firstConfession.participantId),
+              }
+            : null,
+        },
+        cuteWords: {
+          ...report.coupleStats.cuteWords,
+          byParticipant: report.coupleStats.cuteWords.byParticipant.map(remapCountItem),
+        },
+        hearts: {
+          ...report.coupleStats.hearts,
+          byParticipant: report.coupleStats.hearts.byParticipant.map(remapCountItem),
+        },
+        rituals: report.coupleStats.rituals.map((r) => ({
+          ...r,
+          byParticipant: r.byParticipant.map(remapCountItem),
+        })),
+        initiative: {
+          ...report.coupleStats.initiative,
+          dayFirst: report.coupleStats.initiative.dayFirst.map(remapCountItem),
+          conversationStarter: report.coupleStats.initiative.conversationStarter.map(remapCountItem),
+        },
+        tenderness: report.coupleStats.tenderness.map((t) => ({
+          ...t,
+          participantId: localId(t.participantId),
+        })),
+        sharedLanguage: report.coupleStats.sharedLanguage.map((w) => ({
+          ...w,
+          counts: w.counts.map(remapCountItem),
+        })),
+      }
+    : undefined;
   return {
     ...report,
     chatKey: 'offline',
@@ -30,6 +74,7 @@ function portableReport(report: AnalysisReport): AnalysisReport {
     quizQuotes: report.quizQuotes.map((q) => ({ ...q, senderId: localId(q.senderId) })),
     daily: report.daily.map(remapCounts),
     monthly: report.monthly.map(remapCounts),
+    ...(coupleStats ? { coupleStats } : {}),
   };
 }
 
@@ -56,7 +101,7 @@ export async function buildDashboardHtml(
     "form-action 'none'",
   ].join('; ');
   return `<!doctype html>
-<html lang="ru" data-theme="${theme}">
+<html lang="ru" data-theme="${theme}" data-style="${report.nominationStyle}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">

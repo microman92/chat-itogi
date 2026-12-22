@@ -10,7 +10,9 @@ import { buildPdfFromJpegPages } from '../../export/pdfBuilder';
 import { buildStorySlides } from '../../export/storyDeck';
 import { createZipBlob } from '../../export/zipWriter';
 import { analyzeChat } from '../analytics';
+import { classifyLoveMessage } from '../coupleAnalytics';
 import { buildDemoExport } from '../demoChat';
+import { NOMINATION_STYLE_LABELS } from '../nominations';
 import { AppError, MAX_FILE_SIZE_BYTES, sanitizeQuote } from '../privacy';
 import { generateQuiz } from '../quiz';
 import {
@@ -277,8 +279,9 @@ describe('extractJsonTextFromZip', () => {
 describe('analyzeChat и номинации', () => {
   it('рассчитывает номинации на демо-чате, уважает showQuotes и anonymizeNames', () => {
     const demoChats = parseTelegramExport(buildDemoExport());
-    expect(demoChats).toHaveLength(2);
+    expect(demoChats).toHaveLength(3);
     const mainChat = demoChats[0]!;
+    expect(mainChat.name).toBe('Пятничный совет (демо)');
 
     const baseFilters = {
       chatKey: mainChat.key,
@@ -733,5 +736,188 @@ describe('Стеммер, инсайты и локальная викторин�
     const friendsTone = friendsRep.nominations.find((n) => n.id === 'tone_lexicon');
     expect(friendsTone?.title).toBe('Сенсей русскоматерного');
     expect(friendsTone?.winnerName).toBe('Вася');
+  });
+});
+
+describe('Режим «Любимые» (любовь и нежность)', () => {
+  it('корректно классифицирует признания, отрицания, еду и неоднозначные вопросы', () => {
+    expect(classifyLoveMessage('Я тебя очень люблю ❤️')).toMatchObject({
+      kind: 'love',
+      hasLove: true,
+      occurrences: 1,
+    });
+    expect(classifyLoveMessage('Люблююю тебя, солнышко!')).toMatchObject({
+      kind: 'love',
+      hasLove: true,
+    });
+    expect(classifyLoveMessage('I love you so much, ily!')).toMatchObject({
+      kind: 'love',
+      hasLove: true,
+    });
+    expect(classifyLoveMessage('Влюблён в тебя до сих пор')).toMatchObject({
+      kind: 'love',
+      hasLove: true,
+    });
+    expect(classifyLoveMessage('Не люблю тебя сегодня')).toMatchObject({
+      kind: 'negated',
+      hasLove: false,
+    });
+    expect(classifyLoveMessage('Я не люблю рано вставать')).toMatchObject({
+      kind: 'negated',
+      hasLove: false,
+    });
+    expect(classifyLoveMessage('Очень люблю пиццу с грибами')).toMatchObject({
+      kind: 'other',
+      hasLove: false,
+    });
+    expect(classifyLoveMessage('Люблю тебя?')).toMatchObject({
+      kind: 'ambiguous',
+      hasLove: false,
+    });
+    expect(classifyLoveMessage('Люблю ли я тебя')).toMatchObject({
+      kind: 'ambiguous',
+      hasLove: false,
+    });
+    expect(classifyLoveMessage('Встречаемся в шесть у метро')).toMatchObject({
+      kind: null,
+      hasLove: false,
+    });
+  });
+
+  it('рассчитывает coupleStats, номинации, слайды, викторину и анонимизирует HTML в режиме love', async () => {
+    expect(NOMINATION_STYLE_LABELS.love).toBe('Любимые');
+
+    const demoChats = parseTelegramExport(buildDemoExport());
+    const coupleChat = demoChats.find((c) => c.name === 'Аня и Саша — любимые (демо)')!;
+    expect(coupleChat).toBeTruthy();
+
+    const baseFilters = {
+      chatKey: coupleChat.key,
+      dateFrom: coupleChat.minDateKey,
+      dateTo: coupleChat.maxDateKey,
+      selectedParticipantIds: coupleChat.participants.map((p) => p.id),
+      showQuotes: false,
+      anonymizeNames: false,
+    };
+
+    const loveOnlyIds = [
+      'love_confessions',
+      'cute_words',
+      'hearts_master',
+      'ritual_morning_night',
+      'ritual_miss_you',
+      'ritual_hugs_kisses',
+      'ritual_thanks',
+      'conversation_starter',
+    ];
+    const groupOnlyIds = [
+      'session_participant',
+      'silent_observer',
+      'silence_ender',
+      'workday_share',
+      'late_reply',
+      'active_days_king',
+      'short_replies',
+      'edited_master',
+      'text_messages_king',
+      'tone_lexicon',
+      'meme_supplier',
+      'daily_record',
+      'files_and_links',
+      'video_master',
+      'filler_word',
+    ];
+
+    const familyCheck = analyzeChat(coupleChat, { ...baseFilters, nominationStyle: 'family' });
+    expect(familyCheck.coupleStats).toBeUndefined();
+
+    const workCheck = analyzeChat(coupleChat, { ...baseFilters, nominationStyle: 'work' });
+    expect(workCheck.coupleStats).toBeUndefined();
+
+    const friendsCheck = analyzeChat(coupleChat, { ...baseFilters, nominationStyle: 'friends18' });
+    expect(friendsCheck.coupleStats).toBeUndefined();
+
+    for (const groupRep of [familyCheck, workCheck, friendsCheck]) {
+      const allGroupIds = [
+        ...groupRep.nominations.map((n) => n.id),
+        ...groupRep.skippedNominations.map((n) => n.id),
+      ];
+      expect(allGroupIds).toHaveLength(26);
+      for (const id of loveOnlyIds) {
+        expect(allGroupIds).not.toContain(id);
+      }
+    }
+
+    const report = analyzeChat(coupleChat, { ...baseFilters, nominationStyle: 'love' });
+    expect(report.nominationStyle).toBe('love');
+    expect(report.coupleStats).toBeDefined();
+
+    const cs = report.coupleStats!;
+    expect(cs.loveConfessions.totalMessages).toBeGreaterThanOrEqual(10);
+    expect(cs.loveConfessions.loveDaysCount).toBeGreaterThanOrEqual(5);
+    expect(cs.loveConfessions.firstConfession).not.toBeNull();
+    expect(cs.loveConfessions.breakdown.negated).toBeGreaterThanOrEqual(1);
+    expect(cs.loveConfessions.breakdown.ambiguous).toBeGreaterThanOrEqual(1);
+    expect(cs.loveConfessions.breakdown.other).toBeGreaterThanOrEqual(1);
+    expect(cs.cuteWords.total).toBeGreaterThanOrEqual(20);
+    expect(cs.hearts.total).toBeGreaterThanOrEqual(20);
+    expect(cs.rituals.find((r) => r.key === 'goodMorning')?.total).toBeGreaterThanOrEqual(15);
+    expect(cs.rituals.find((r) => r.key === 'goodNight')?.total).toBeGreaterThanOrEqual(10);
+    expect(cs.pronouns.weCount).toBeGreaterThan(0);
+    expect(cs.pronouns.iCount).toBeGreaterThan(0);
+    expect(cs.synchrony).not.toBeNull();
+    expect(cs.synchrony?.lowData).toBe(false);
+    expect(cs.synchrony?.index).toBeGreaterThanOrEqual(1);
+    expect(cs.synchrony?.index).toBeLessThanOrEqual(100);
+    expect(cs.sharedLanguage.length).toBeGreaterThanOrEqual(3);
+
+    const nomIds = report.nominations.map((n) => n.id);
+    const allLoveIds = [
+      ...nomIds,
+      ...report.skippedNominations.map((n) => n.id),
+    ];
+    expect(allLoveIds).toHaveLength(19);
+    expect(nomIds).toEqual(expect.arrayContaining(loveOnlyIds));
+    for (const id of groupOnlyIds) {
+      expect(allLoveIds).not.toContain(id);
+    }
+    expect(report.nominations.find((n) => n.id === 'alarm_clock')?.title).toBe(
+      'Кто первым пишет с утра',
+    );
+    for (const { formula } of report.nominations) {
+      expect(formula).not.toMatch(/[a-z]+_[a-z]+|\b(reply|edited|file|photo|animation|sticker)\b|<=/i);
+    }
+
+    const slides = buildStorySlides(report);
+    const slideKinds = slides.map((s) => s.kind);
+    expect(slideKinds).toEqual(
+      expect.arrayContaining([
+        'love_confessions',
+        'love_tenderness',
+        'love_rituals',
+        'love_sync',
+      ]),
+    );
+    expect(slides.find((s) => s.kind === 'participants')?.title).toBe('Вы вдвоём');
+    expect(slideKinds).not.toContain('quiet');
+
+    const quizQuestions = generateQuiz(report, {
+      mode: 'mixed',
+      level: 'normal',
+      count: 30,
+      seed: 7,
+    });
+    expect(quizQuestions.some((q) => q.id.startsWith('q-love-') || q.id === 'q-hearts-count' || q.id === 'q-sync-index')).toBe(true);
+
+    const anonReport = analyzeChat(coupleChat, {
+      ...baseFilters,
+      nominationStyle: 'love',
+      anonymizeNames: true,
+      showQuotes: false,
+    });
+    const html = await buildDashboardHtml(anonReport, 'dark', '9:16');
+    expect(html).toContain('data-style="love"');
+    expect(html).not.toMatch(/user301|user302|Аня|Саша/);
+    expect(html.match(/url\(data:[^;]+;base64,/g)).toHaveLength(6);
   });
 });

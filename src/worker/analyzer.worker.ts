@@ -85,10 +85,15 @@ function finalizeExport(
   chats: NormalizedChat[],
   sourceLabel: string,
   largeFileWarning: boolean,
+  initialChatName?: string,
+  initialStyle?: AnalysisFilters['nominationStyle'],
 ): void {
   cachedChats = chats;
 
-  const primaryChat = cachedChats[0]!;
+  const primaryChat =
+    (initialChatName
+      ? cachedChats.find((c) => c.name === initialChatName)
+      : undefined) ?? cachedChats[0]!;
   const defaultFilters: AnalysisFilters = {
     chatKey: primaryChat.key,
     dateFrom: primaryChat.minDateKey,
@@ -96,7 +101,7 @@ function finalizeExport(
     selectedParticipantIds: primaryChat.participants.map((p) => p.id),
     showQuotes: false,
     anonymizeNames: false,
-    nominationStyle: 'family',
+    nominationStyle: initialStyle ?? 'family',
   };
 
   const update = phaseProgress(requestId, 50, 90, 'Считаем статистику');
@@ -175,6 +180,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         parseTelegramExport(payload.rawExport),
         payload.sourceLabel,
         false,
+        payload.initialChatName,
+        payload.initialStyle,
       );
     } catch (err) {
       post({

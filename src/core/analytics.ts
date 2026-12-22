@@ -1,3 +1,4 @@
+import { buildCoupleStats } from './coupleAnalytics';
 import {
   buildParticipantFingerprints,
   createPeriodComparison,
@@ -719,6 +720,18 @@ export function analyzeChat(
       : [];
 
   const humanStats = Array.from(participantStatsMap.values()).filter((p) => !botIds.has(p.id));
+  const coupleStats =
+    nominationStyle === 'love' && humanMessages.length > 0
+      ? buildCoupleStats({
+          humanMessages,
+          people,
+          nameById,
+          dayFirstSenderMap,
+          wordsBySender,
+          participantExtraMap,
+        })
+      : undefined;
+
   const { nominations, skippedNominations } = buildAllNominations({
     style: nominationStyle,
     displayChatName,
@@ -742,6 +755,7 @@ export function analyzeChat(
     bestBurstLen,
     bestBurstDateKey,
     dayFirstSenderMap,
+    coupleStats,
   });
 
   const scaleMetrics = buildScaleMetrics(
@@ -817,6 +831,7 @@ export function analyzeChat(
     milestones,
     fingerprints,
     quizQuotes,
+    ...(coupleStats ? { coupleStats } : {}),
     quizActivity: humanMessages === filtered ? undefined : quizActivity(humanMessages, humanWords),
   };
 }

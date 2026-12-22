@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type ReactNode, useState } from 'react';
 import { ActivitySection } from './components/ActivitySection';
+import { CoupleSection } from './components/CoupleSection';
 import { ExportPanel } from './components/ExportPanel';
 import { InsightsSection } from './components/InsightsSection';
 import { NominationsSection } from './components/NominationsSection';
@@ -67,6 +68,18 @@ export function Viewer({
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  const activeStyle = report?.nominationStyle ?? '';
+  useEffect(() => {
+    if (activeStyle) {
+      document.documentElement.dataset.style = activeStyle;
+    } else {
+      delete document.documentElement.dataset.style;
+    }
+    return () => {
+      delete document.documentElement.dataset.style;
+    };
+  }, [activeStyle]);
+
   useEffect(() => {
     if (!toastText) {
       return;
@@ -123,6 +136,7 @@ export function Viewer({
         periodLabel,
         cardAspect,
         theme,
+        report.nominationStyle,
       );
       const blob = await canvasToPngBlob(canvas);
       const filename = `${sanitizeFilenamePart(nomination.title)}-${sanitizeFilenamePart(report.chatName)}.png`;
@@ -198,6 +212,11 @@ export function Viewer({
               <a className="nav-link" href="#overview">
                 Обзор
               </a>
+              {report.nominationStyle === 'love' && report.coupleStats && (
+                <a className="nav-link" href="#couple">
+                  О любви
+                </a>
+              )}
               <a className="nav-link" href="#activity">
                 Ритм
               </a>
@@ -330,6 +349,7 @@ export function Viewer({
               </section>
             ) : (
               <>
+                <CoupleSection report={report} />
                 <ActivitySection report={report} />
                 <InsightsSection report={report} />
                 <ParticipantsSection report={report} />

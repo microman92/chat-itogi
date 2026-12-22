@@ -36,7 +36,7 @@ export function NominationsSection({
     >
       <div className="section-heading-row">
         <h2 id="nominations-heading" className="section-title">
-          Номинации чата
+          {nominationStyle === 'love' ? 'Номинации для любимых' : 'Номинации чата'}
         </h2>
         <p className="section-sub">
           Открыто {nominations.length} номинаций · стиль «

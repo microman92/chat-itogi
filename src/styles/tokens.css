@@ -95,6 +95,8 @@
   /* Сигнальный оттенок для ошибок и пиков */
   --signal: #f06a50;
   --signal-soft: rgba(240, 106, 80, 0.14);
+  --rose: #f47296;
+  --rose-soft: rgba(244, 114, 150, 0.15);
   --night-bar: #5878a8;
   --bar-default: #2b3545;
   --switch-track-off: #2b3545;
@@ -178,6 +180,8 @@
 
   --signal: #c2410c;
   --signal-soft: #fff1eb;
+  --rose: #be185d;
+  --rose-soft: rgba(190, 24, 93, 0.11);
   --night-bar: #335c8d;
   --bar-default: #cbd5e1;
   --switch-track-off: #cbd5e1;
@@ -189,4 +193,36 @@
 
   --shadow-window: 0 18px 42px -18px rgba(19, 25, 34, 0.14);
   --shadow-hover: 0 12px 24px -12px rgba(19, 25, 34, 0.12);
+}
+
+:root[data-style='love'] {
+  --accent: #f47296;
+  --accent-hover: #fb8ead;
+  --accent-ink: #240711;
+  --accent-soft: rgba(244, 114, 150, 0.16);
+  --accent-on-dark: #f47296;
+
+  --amber: #f6c177;
+  --amber-ink: #211203;
+  --amber-soft: rgba(246, 193, 119, 0.15);
+
+  --signal: #ff8a65;
+  --signal-soft: rgba(255, 138, 101, 0.14);
+  --night-bar: #9b6b8f;
+}
+
+:root[data-theme='light'][data-style='love'] {
+  --accent: #be185d;
+  --accent-hover: #9d174d;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(190, 24, 93, 0.1);
+  --accent-on-dark: #f47296;
+
+  --amber: #9a5b13;
+  --amber-ink: #ffffff;
+  --amber-soft: rgba(154, 91, 19, 0.11);
+
+  --signal: #c2335e;
+  --signal-soft: #fff0f4;
+  --night-bar: #8b5a78;
 }

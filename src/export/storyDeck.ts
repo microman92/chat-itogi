@@ -8,6 +8,10 @@ export type StorySlideKind =
   | 'participants'
   | 'quiet'
   | 'books'
+  | 'love_confessions'
+  | 'love_tenderness'
+  | 'love_rituals'
+  | 'love_sync'
   | 'months'
   | 'weekdays'
   | 'heatmap'
@@ -50,6 +54,30 @@ export function buildStorySlides(report: AnalysisReport): StorySlide[] {
   add('cover', 'Обложка');
   add('scale', 'Масштаб общения');
   if (report.scaleMetrics.length) add('books', 'Книжный масштаб');
+  if (report.nominationStyle === 'love' && report.coupleStats) {
+    const cs = report.coupleStats;
+    if (cs.loveConfessions.totalMessages >= 1) {
+      add('love_confessions', 'Признания в любви');
+    }
+    if (cs.cuteWords.total >= 3 || cs.hearts.total >= 5) {
+      add('love_tenderness', 'Нежность и сердечки');
+    }
+    const coreRitualTotal = cs.rituals
+      .filter((r) =>
+        r.key === 'goodMorning' ||
+        r.key === 'goodNight' ||
+        r.key === 'missYou' ||
+        r.key === 'kiss' ||
+        r.key === 'hug',
+      )
+      .reduce((sum, r) => sum + r.total, 0);
+    if (coreRitualTotal >= 3) {
+      add('love_rituals', 'Наши ритуалы');
+    }
+    if ((cs.synchrony && !cs.synchrony.lowData) || cs.sharedLanguage.length >= 3) {
+      add('love_sync', 'Синхронность и общий язык');
+    }
+  }
   if (report.periodComparison) add('changes', 'Как менялся чат');
   add('rhythm', 'Ритм по часам');
   add('weekdays', 'Дни недели');
@@ -67,8 +95,12 @@ export function buildStorySlides(report: AnalysisReport): StorySlide[] {
 
   const people = report.participants.filter((p) => !p.isBot);
   if (people.length >= 2) {
-    add('participants', 'Топ-10 по сообщениям').ranking = people.slice(0, 10);
-    add('quiet', 'Топ-10 с конца').ranking = people.reverse().slice(0, 10);
+    if (report.nominationStyle === 'love' && people.length === 2) {
+      add('participants', 'Вы вдвоём').ranking = people;
+    } else {
+      add('participants', 'Топ-10 по сообщениям').ranking = people.slice(0, 10);
+      add('quiet', 'Топ-10 с конца').ranking = [...people].reverse().slice(0, 10);
+    }
   }
   if (report.wordOfYear || report.topEmojis.length) add('vocabulary', 'Слово года и эмодзи');
   if (report.topWords.length) add('words', 'Топ слов');

@@ -6,6 +6,7 @@ interface UploadScreenProps {
   errorCode: AppErrorCode | null;
   onSelectFile: (file: File) => void;
   onLoadDemo: () => void;
+  onLoadCoupleDemo: () => void;
   onDismissError: () => void;
 }
 
@@ -13,6 +14,7 @@ export function UploadScreen({
   errorCode,
   onSelectFile,
   onLoadDemo,
+  onLoadCoupleDemo,
   onDismissError,
 }: UploadScreenProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -73,7 +75,7 @@ export function UploadScreen({
               </h1>
 
               <p className="hero-lead">
-                Подходит для чатов друзей, семьи, коллег и личных диалогов.
+                Подходит для чатов любимых, друзей, семьи, коллег и личных диалогов.
                 Откройте JSON- или ZIP-экспорт из Telegram Desktop прямо в
                 браузере и получите годовую статистику, слово года, темп
                 ответов, номинации с формулами и интерактивную историю в
@@ -101,6 +103,13 @@ export function UploadScreen({
                   onClick={onLoadDemo}
                 >
                   Открыть демо-чат
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={onLoadCoupleDemo}
+                >
+                  Демо для любимых
                 </button>
               </div>
 
@@ -162,8 +171,8 @@ export function UploadScreen({
                     <strong className="intake-spec-val">Плеер сторис</strong>
                   </div>
                   <div className="intake-spec-cell">
-                    <span className="intake-spec-label">Номинации</span>
-                    <strong className="intake-spec-val">До 26 с формулами</strong>
+                    <span className="intake-spec-label">Режимы и номинации</span>
+                    <strong className="intake-spec-val">4 стиля · с формулами</strong>
                   </div>
                   <div className="intake-spec-cell">
                     <span className="intake-spec-label">Выгрузка</span>

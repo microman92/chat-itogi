@@ -6,6 +6,8 @@ import {
 } from './formatters';
 import { sanitizeQuote } from './privacy';
 import type {
+  CoupleRitualKey,
+  CoupleStats,
   NominationCard,
   NominationStyle,
   NominationTone,
@@ -20,8 +22,11 @@ const WORD_TOKEN_RE = /\p{L}{2,}/gu;
 export const NOMINATION_STYLE_LABELS: Record<NominationStyle, string> = {
   work: 'Коллеги',
   family: 'Семья',
+  love: 'Любимые',
   friends18: 'Друзья 18+',
 };
+
+type GroupNominationStyle = Exclude<NominationStyle, 'love'>;
 
 export interface ParticipantNominationStats {
   id: string;
@@ -78,6 +83,7 @@ export interface NominationBuildContext {
   bestBurstLen: number;
   bestBurstDateKey: string;
   dayFirstSenderMap: Map<string, string>;
+  coupleStats?: CoupleStats;
 }
 
 const MIN_EDITED = 3;
@@ -103,6 +109,15 @@ const MIN_FILES_AND_LINKS = 3;
 const MIN_PHOTOS = 3;
 const MIN_VIDEOS = 3;
 
+const MIN_LOVE_CONFESSIONS = 2;
+const MIN_CUTE_WORDS = 3;
+const MIN_HEARTS = 5;
+const MIN_RITUAL_MORNING_NIGHT = 3;
+const MIN_RITUAL_MISS_YOU = 2;
+const MIN_RITUAL_HUGS_KISSES = 3;
+const MIN_RITUAL_THANKS = 3;
+const MIN_CONVERSATION_STARTER = 3;
+
 const MIN_WALL_CHARS = 180;
 const MIN_COMEBACK_PAUSE_SEC = 24 * 3600;
 const MIN_REPLIES_FOR_PING_PONG = 10;
@@ -111,8 +126,8 @@ const MIN_BURST_LENGTH = 4;
 const MIN_ALARM_ACTIVE_DAYS = 5;
 
 function pickStyleTitle(
-  style: NominationStyle,
-  titles: Record<NominationStyle, string>,
+  style: GroupNominationStyle,
+  titles: Record<GroupNominationStyle, string>,
 ): string {
   return titles[style];
 }
@@ -133,17 +148,55 @@ function findTopParticipant(
   return winner ? { winner, score: bestScore } : null;
 }
 
-export function buildAllNominations(ctx: NominationBuildContext): {
+function pickTopCoupleCount(
+  items: Array<{ participantId: string; participantName: string; count: number }>,
+): { participantName: string; count: number } | null {
+  let best: { participantName: string; count: number } | null = null;
+  for (const item of items) {
+    if (!best || item.count > best.count) {
+      best = { participantName: item.participantName, count: item.count };
+    }
+  }
+  return best;
+}
+
+function sumCoupleRituals(
+  coupleStats: CoupleStats,
+  keys: CoupleRitualKey[],
+): Array<{ participantId: string; participantName: string; count: number }> {
+  const map = new Map<string, { participantId: string; participantName: string; count: number }>();
+  for (const key of keys) {
+    const ritual = coupleStats.rituals.find((r) => r.key === key);
+    if (!ritual) continue;
+    for (const item of ritual.byParticipant) {
+      const prev = map.get(item.participantId);
+      if (prev) {
+        prev.count += item.count;
+      } else {
+        map.set(item.participantId, { ...item });
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Отдельный набор номинаций для режима «Любимые»:
+ * 8 романтических (по coupleStats) и 11 уместных для диалога вдвоём
+ * без групповых номинаций вроде «В каждом треде» или «Тихий наблюдатель».
+ */
+function buildLoveNominations(ctx: NominationBuildContext): {
   nominations: NominationCard[];
   skippedNominations: SkippedNomination[];
 } {
   const nominations: NominationCard[] = [];
   const skippedNominations: SkippedNomination[] = [];
   const activeParticipantCount = ctx.participants.length;
+  const cs = ctx.coupleStats;
 
-  const addNom = (
+  const pushLove = (
     id: string,
-    titles: Record<NominationStyle, string>,
+    title: string,
     winnerName: string,
     metricValue: string,
     comment: string,
@@ -153,7 +206,514 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   ) => {
     nominations.push({
       id,
-      title: pickStyleTitle(ctx.style, titles),
+      title,
+      winnerName,
+      metricValue,
+      comment,
+      formula,
+      tone,
+      quote: quote || undefined,
+    });
+  };
+
+  const skipLove = (id: string, title: string, reason: string) => {
+    skippedNominations.push({ id, title, reason });
+  };
+
+  // --- 1–8. Романтические номинации (только в режиме «Любимые») ---
+  if (cs) {
+    // 1. Признания в любви
+    const topLove = pickTopCoupleCount(cs.loveConfessions.byParticipant);
+    if (topLove && topLove.count >= MIN_LOVE_CONFESSIONS) {
+      pushLove(
+        'love_confessions',
+        'Главный по «люблю тебя»',
+        topLove.participantName,
+        `${formatInt(topLove.count)} ${pluralize(topLove.count, 'признание', 'признания', 'признаний')}`,
+        'Чаще всех произносит те самые слова, от которых на душе становится тепло.',
+        `Считаем сообщения с признаниями («люблю тебя», «обожаю тебя», «влюблён в тебя», «ily») без отрицаний и фраз вроде «люблю пиццу». Порог: от ${MIN_LOVE_CONFESSIONS} у лидера.`,
+        'rose',
+      );
+    } else {
+      skipLove(
+        'love_confessions',
+        'Главный по «люблю тебя»',
+        `В срезе меньше ${MIN_LOVE_CONFESSIONS} прямых признаний у лидера.`,
+      );
+    }
+
+    // 2. Ласковые обращения
+    const topCute = pickTopCoupleCount(cs.cuteWords.byParticipant);
+    if (topCute && topCute.count >= MIN_CUTE_WORDS) {
+      pushLove(
+        'cute_words',
+        'Самый ласковый',
+        topCute.participantName,
+        `${formatInt(topCute.count)} ${pluralize(topCute.count, 'нежное слово', 'нежных слова', 'нежных слов')}`,
+        'Словарь нежности в этом чате пополняется в первую очередь благодаря этому человеку.',
+        `Подсчёт ласковых обращений из словаря («котик», «зайка», «солнышко», «малыш», «родной» и др.). Порог: от ${MIN_CUTE_WORDS} у лидера.`,
+        'rose',
+      );
+    } else {
+      skipLove(
+        'cute_words',
+        'Самый ласковый',
+        `Ласковых обращений встретилось меньше ${MIN_CUTE_WORDS} у лидера.`,
+      );
+    }
+
+    // 3. Сердечки и нежные эмодзи
+    const topHearts = pickTopCoupleCount(cs.hearts.byParticipant);
+    if (topHearts && topHearts.count >= MIN_HEARTS) {
+      pushLove(
+        'hearts_master',
+        'Мастер сердечек',
+        topHearts.participantName,
+        `${formatInt(topHearts.count)} ${pluralize(topHearts.count, 'сердечко', 'сердечка', 'сердечек')}`,
+        'Там, где не хватает букв, на помощь приходят сердечки, объятия и поцелуи.',
+        `Считаем эмодзи сердечек, влюблённых смайлов, объятий и поцелуев. Порог: от ${MIN_HEARTS} у лидера.`,
+        'coral',
+      );
+    } else {
+      skipLove(
+        'hearts_master',
+        'Мастер сердечек',
+        `В переписке меньше ${MIN_HEARTS} сердечек и нежных эмодзи у лидера.`,
+      );
+    }
+
+    // 4. Утро и спокойной ночи
+    const topMorningNight = pickTopCoupleCount(
+      sumCoupleRituals(cs, ['goodMorning', 'goodNight']),
+    );
+    if (topMorningNight && topMorningNight.count >= MIN_RITUAL_MORNING_NIGHT) {
+      pushLove(
+        'ritual_morning_night',
+        'Хранитель утра и снов',
+        topMorningNight.participantName,
+        `${formatInt(topMorningNight.count)} ${pluralize(topMorningNight.count, 'пожелание', 'пожелания', 'пожеланий')}`,
+        'Открывает и закрывает день заботливыми словами — лучший ритуал вдвоём.',
+        `Сумма пожеланий «доброе утро», «спокойной ночи», «сладких снов» и похожих фраз. Порог: от ${MIN_RITUAL_MORNING_NIGHT} у лидера.`,
+        'lime',
+      );
+    } else {
+      skipLove(
+        'ritual_morning_night',
+        'Хранитель утра и снов',
+        `Пожеланий доброго утра и спокойной ночи меньше ${MIN_RITUAL_MORNING_NIGHT} у лидера.`,
+      );
+    }
+
+    // 5. Скучаю
+    const missRitual = cs.rituals.find((r) => r.key === 'missYou');
+    const topMiss = missRitual ? pickTopCoupleCount(missRitual.byParticipant) : null;
+    if (topMiss && topMiss.count >= MIN_RITUAL_MISS_YOU) {
+      pushLove(
+        'ritual_miss_you',
+        'Скучает сильнее всех',
+        topMiss.participantName,
+        `${formatInt(topMiss.count)} ${pluralize(topMiss.count, 'раз', 'раза', 'раз')} «скучаю»`,
+        'Даже несколько часов врозь превращаются в повод напомнить, как важна встреча.',
+        `Количество фраз «скучаю», «соскучился», «соскучилась», «miss you». Порог: от ${MIN_RITUAL_MISS_YOU} у лидера.`,
+        'rose',
+      );
+    } else {
+      skipLove(
+        'ritual_miss_you',
+        'Скучает сильнее всех',
+        `Фраз «скучаю» встретилось меньше ${MIN_RITUAL_MISS_YOU} у лидера.`,
+      );
+    }
+
+    // 6. Обнимашки и поцелуи
+    const topHugsKisses = pickTopCoupleCount(sumCoupleRituals(cs, ['kiss', 'hug']));
+    if (topHugsKisses && topHugsKisses.count >= MIN_RITUAL_HUGS_KISSES) {
+      pushLove(
+        'ritual_hugs_kisses',
+        'Обнимашки и поцелуи',
+        topHugsKisses.participantName,
+        `${formatInt(topHugsKisses.count)} ${pluralize(topHugsKisses.count, 'раз', 'раза', 'раз')}`,
+        'Даже через экран умудряется крепко обнять и отправить поцелуй.',
+        `Сумма слов и фраз «целую», «чмок», «обнимаю», «обнимашки» и похожих. Порог: от ${MIN_RITUAL_HUGS_KISSES} у лидера.`,
+        'coral',
+      );
+    } else {
+      skipLove(
+        'ritual_hugs_kisses',
+        'Обнимашки и поцелуи',
+        `Слов об объятиях и поцелуях меньше ${MIN_RITUAL_HUGS_KISSES} у лидера.`,
+      );
+    }
+
+    // 7. Благодарности
+    const thanksRitual = cs.rituals.find((r) => r.key === 'thanks');
+    const topThanks = thanksRitual ? pickTopCoupleCount(thanksRitual.byParticipant) : null;
+    if (topThanks && topThanks.count >= MIN_RITUAL_THANKS) {
+      pushLove(
+        'ritual_thanks',
+        'Спасибо, что ты рядом',
+        topThanks.participantName,
+        `${formatInt(topThanks.count)} ${pluralize(topThanks.count, 'раз', 'раза', 'раз')}`,
+        'Не забывает говорить «спасибо» за мелочи и большие поступки — от этого рядом особенно тепло.',
+        `Количество слов благодарности («спасибо», «благодарю», «благодарен», «благодарна»). Порог: от ${MIN_RITUAL_THANKS} у лидера.`,
+        'lime',
+      );
+    } else {
+      skipLove(
+        'ritual_thanks',
+        'Спасибо, что ты рядом',
+        `Слов благодарности встретилось меньше ${MIN_RITUAL_THANKS} у лидера.`,
+      );
+    }
+
+    // 8. Инициатор разговоров
+    const topStarter = pickTopCoupleCount(cs.initiative.conversationStarter);
+    if (
+      activeParticipantCount >= 2 &&
+      topStarter &&
+      topStarter.count >= MIN_CONVERSATION_STARTER
+    ) {
+      const share =
+        cs.initiative.totalConversations > 0
+          ? Math.round((topStarter.count / cs.initiative.totalConversations) * 100)
+          : 0;
+      pushLove(
+        'conversation_starter',
+        'Инициатор разговоров',
+        topStarter.participantName,
+        `${formatInt(topStarter.count)} ${pluralize(topStarter.count, 'разговор', 'разговора', 'разговоров')} (${share}%)`,
+        'Чаще всех делает первый шаг и снова запускает разговор после перерыва в делах.',
+        `Кто чаще начинает новый диалог после паузы от 1 часа (порог: от ${MIN_CONVERSATION_STARTER} разговоров и от 2 участников).`,
+        'cobalt',
+      );
+    } else {
+      skipLove(
+        'conversation_starter',
+        'Инициатор разговоров',
+        activeParticipantCount < 2
+          ? 'Нужно минимум 2 участника в чате.'
+          : `В срезе меньше ${MIN_CONVERSATION_STARTER} новых разговоров после паузы от 1 часа.`,
+      );
+    }
+  } else {
+    skipLove('love_confessions', 'Главный по «люблю тебя»', 'Недостаточно данных для подсчёта.');
+    skipLove('cute_words', 'Самый ласковый', 'Недостаточно данных для подсчёта.');
+    skipLove('hearts_master', 'Мастер сердечек', 'Недостаточно данных для подсчёта.');
+    skipLove('ritual_morning_night', 'Хранитель утра и снов', 'Недостаточно данных для подсчёта.');
+    skipLove('ritual_miss_you', 'Скучает сильнее всех', 'Недостаточно данных для подсчёта.');
+    skipLove('ritual_hugs_kisses', 'Обнимашки и поцелуи', 'Недостаточно данных для подсчёта.');
+    skipLove('ritual_thanks', 'Спасибо, что ты рядом', 'Недостаточно данных для подсчёта.');
+    skipLove('conversation_starter', 'Инициатор разговоров', 'Недостаточно данных для подсчёта.');
+  }
+
+  // --- 9–19. Уместные для диалога вдвоём номинации с романтическим тоном ---
+
+  // 9. Кто первым пишет с утра
+  if (activeParticipantCount >= 2 && ctx.activeDays >= MIN_ALARM_ACTIVE_DAYS) {
+    const startsBySender = new Map<string, number>();
+    for (const senderId of ctx.dayFirstSenderMap.values()) {
+      startsBySender.set(senderId, (startsBySender.get(senderId) ?? 0) + 1);
+    }
+
+    let alarmSenderId = '';
+    let alarmDays = 0;
+    for (const [senderId, count] of startsBySender.entries()) {
+      if (count > alarmDays) {
+        alarmDays = count;
+        alarmSenderId = senderId;
+      }
+    }
+
+    if (alarmDays > 0) {
+      const share = Math.round((alarmDays / ctx.activeDays) * 100);
+      pushLove(
+        'alarm_clock',
+        'Кто первым пишет с утра',
+        ctx.nameById.get(alarmSenderId) ?? 'Участник',
+        `${formatInt(alarmDays)} ${pluralize(alarmDays, 'день', 'дня', 'дней')} из ${formatInt(ctx.activeDays)}`,
+        `Открывает ваш день первым сообщением в ${share}% активных дней — главное утреннее уведомление.`,
+        `Количество дней, когда первое сообщение дня принадлежит этому участнику (порог: от ${MIN_ALARM_ACTIVE_DAYS} активных дней и от 2 участников).`,
+        'ink',
+      );
+    } else {
+      skipLove(
+        'alarm_clock',
+        'Кто первым пишет с утра',
+        `В выбранном периоде меньше ${MIN_ALARM_ACTIVE_DAYS} активных дней.`,
+      );
+    }
+  } else {
+    skipLove(
+      'alarm_clock',
+      'Кто первым пишет с утра',
+      activeParticipantCount < 2
+        ? 'Нужно минимум 2 участника в чате.'
+        : `В выбранном периоде меньше ${MIN_ALARM_ACTIVE_DAYS} активных дней.`,
+    );
+  }
+
+  // 10. Быстрее всех летит ответ
+  const eligiblePingPong = ctx.participants
+    .filter(
+      (p) =>
+        p.medianReplySec !== null &&
+        p.replySampleSize >= MIN_REPLIES_FOR_PING_PONG,
+    )
+    .sort((a, b) => (a.medianReplySec ?? Infinity) - (b.medianReplySec ?? Infinity));
+
+  if (eligiblePingPong.length >= 2) {
+    const fastest = eligiblePingPong[0]!;
+    pushLove(
+      'ping_pong',
+      'Быстрее всех летит ответ',
+      fastest.name,
+      `медиана ${formatDurationRu(fastest.medianReplySec ?? 0)}`,
+      `Телефон почти не успевает погаснуть — учтено ${formatInt(fastest.replySampleSize)} быстрых ответов в ваших диалогах.`,
+      `Наименьшее медианное время ответа другому участнику в пределах 6 часов (минимум ${MIN_REPLIES_FOR_PING_PONG} ответов и минимум 2 участника).`,
+      'lime',
+    );
+  } else {
+    skipLove(
+      'ping_pong',
+      'Быстрее всех летит ответ',
+      `Нужно минимум 2 участника с ${MIN_REPLIES_FOR_PING_PONG}+ диалоговыми ответами в пределах 6 часов.`,
+    );
+  }
+
+  // 11. Ночные разговоры до утра
+  const topNight = findTopParticipant(ctx.stats, (p) => p.nightMessages);
+  if (topNight && topNight.score >= MIN_NIGHT_MESSAGES) {
+    const share =
+      topNight.winner.messages > 0
+        ? Math.round((topNight.score / topNight.winner.messages) * 100)
+        : 0;
+    pushLove(
+      'night_watch',
+      'Ночные разговоры до утра',
+      topNight.winner.name,
+      `${formatInt(topNight.score)} ${pluralize(topNight.score, 'сообщение', 'сообщения', 'сообщений')} (${share}%)`,
+      'Когда город уже спит, именно от него(неё) прилетают самые тёплые полуночные сообщения.',
+      `Максимум сообщений с 00:00 до 05:59 по времени экспорта (порог: от ${MIN_NIGHT_MESSAGES} ночных сообщений).`,
+      'ink',
+    );
+  } else {
+    skipLove(
+      'night_watch',
+      'Ночные разговоры до утра',
+      `Слишком мало ночных сообщений с 00:00 до 05:59 (нужно минимум ${MIN_NIGHT_MESSAGES}).`,
+    );
+  }
+
+  // 12. Письмо от всего сердца
+  if (ctx.longestWallMsg && ctx.longestWallMsg.charLength >= MIN_WALL_CHARS) {
+    const wallAuthor =
+      ctx.nameById.get(ctx.longestWallMsg.senderId) ??
+      ctx.longestWallMsg.senderName;
+    const wallWords =
+      ctx.longestWallMsg.text.replace(URL_STRIP_RE, ' ').match(WORD_TOKEN_RE)
+        ?.length ?? 0;
+    const quote = ctx.showQuotes
+      ? sanitizeQuote(ctx.longestWallMsg.text, 160)
+      : undefined;
+
+    pushLove(
+      'wall_of_text',
+      'Письмо от всего сердца',
+      wallAuthor,
+      `${formatInt(ctx.longestWallMsg.charLength)} ${pluralize(ctx.longestWallMsg.charLength, 'символ', 'символа', 'символов')}`,
+      `Самое длинное послание от ${formatDateRu(ctx.longestWallMsg.dateKey)} (${formatInt(wallWords)} ${pluralize(wallWords, 'слово', 'слова', 'слов')} в одном сообщении) — когда чувств и новостей слишком много для двух строк.`,
+      `Самое длинное собственное сообщение без пересылок (порог: от ${MIN_WALL_CHARS} символов).`,
+      'cobalt',
+      quote,
+    );
+  } else {
+    skipLove(
+      'wall_of_text',
+      'Письмо от всего сердца',
+      `Нет собственных (непересланных) сообщений длиннее ${MIN_WALL_CHARS} символов.`,
+    );
+  }
+
+  // 13. Снова рядом после паузы
+  if (ctx.comebackMsg && ctx.longestPauseSec >= MIN_COMEBACK_PAUSE_SEC) {
+    const comebackAuthor =
+      ctx.nameById.get(ctx.comebackMsg.senderId) ?? ctx.comebackMsg.senderName;
+    const quote = ctx.showQuotes
+      ? sanitizeQuote(ctx.comebackMsg.text, 140)
+      : undefined;
+
+    pushLove(
+      'comeback',
+      'Снова рядом после паузы',
+      comebackAuthor,
+      `после паузы ${formatDurationRu(ctx.longestPauseSec)}`,
+      `Пауза длилась с ${formatDateRu(ctx.longestPauseFrom)} до ${formatDateRu(ctx.longestPauseTo)} — именно это сообщение снова вернуло вас к разговору.`,
+      'Автор первого сообщения после самой длинной паузы в переписке (порог: пауза от 24 часов).',
+      'coral',
+      quote,
+    );
+  } else {
+    skipLove(
+      'comeback',
+      'Снова рядом после паузы',
+      'В выбранном периоде не было пауз длиннее 24 часов.',
+    );
+  }
+
+  // 14. А ты поел(а)?
+  const topQuestions = findTopParticipant(ctx.stats, (p) => p.questionsCount);
+  if (topQuestions && topQuestions.score >= MIN_QUESTIONS) {
+    pushLove(
+      'questions_master',
+      'А ты поел(а)?',
+      topQuestions.winner.name,
+      `${formatInt(topQuestions.score)} ${pluralize(topQuestions.score, 'вопрос', 'вопроса', 'вопросов')}`,
+      'Главный по заботливым вопросам и искреннему интересу к каждому твоему дню.',
+      `Количество сообщений со знаком «?» (порог: от ${MIN_QUESTIONS} сообщений с вопросом).`,
+      'lime',
+    );
+  } else {
+    skipLove(
+      'questions_master',
+      'А ты поел(а)?',
+      `Слишком мало сообщений с вопросительным знаком (нужно от ${MIN_QUESTIONS} у лидера).`,
+    );
+  }
+
+  // 15. Любимый голос в наушниках
+  const topVoiceCount = findTopParticipant(ctx.stats, (p) => p.voicesCount);
+  if (topVoiceCount && topVoiceCount.score >= MIN_VOICES) {
+    pushLove(
+      'voice_count',
+      'Любимый голос в наушниках',
+      topVoiceCount.winner.name,
+      `${formatInt(topVoiceCount.score)} ${pluralize(topVoiceCount.score, 'голосовое', 'голосовых', 'голосовых')}`,
+      'Вместо сухих букв предпочитает дарить живые интонации — голос, который хочется переслушивать.',
+      `Больше всего голосовых сообщений. Учитываем участников с ${MIN_VOICES} голосовыми и более.`,
+      'cobalt',
+    );
+  } else {
+    skipLove(
+      'voice_count',
+      'Любимый голос в наушниках',
+      `В срезе мало голосовых сообщений (нужно минимум ${MIN_VOICES} у лидера).`,
+    );
+  }
+
+  // 16. Подкаст для любимого человека
+  const topVoiceDuration = findTopParticipant(ctx.stats, (p) => p.voiceTotalSec);
+  if (topVoiceDuration && topVoiceDuration.score >= MIN_VOICE_DURATION_SEC) {
+    const recSec = topVoiceDuration.winner.maxVoiceDurationSec;
+    pushLove(
+      'voice_longest',
+      'Подкаст для любимого человека',
+      topVoiceDuration.winner.name,
+      recSec > 0
+        ? `${formatDurationRu(topVoiceDuration.score)} (макс. ${formatDurationRu(recSec)})`
+        : formatDurationRu(topVoiceDuration.score),
+      'Надиктовал(а) столько тёплых историй, что хватит на целый личный подкаст перед сном.',
+      'Складываем длительность всех голосовых каждого участника. Для номинации нужно хотя бы 2 минуты.',
+      'ink',
+    );
+  } else {
+    skipLove(
+      'voice_longest',
+      'Подкаст для любимого человека',
+      'Суммарная длительность голосовых у лидера меньше 2 минут или данные отсутствуют.',
+    );
+  }
+
+  // 17. Кружочек для любимого человека
+  const topVideoNotes = findTopParticipant(ctx.stats, (p) => p.videoNotesCount);
+  if (topVideoNotes && topVideoNotes.score >= MIN_VIDEO_NOTES) {
+    pushLove(
+      'video_notes',
+      'Кружочек для любимого человека',
+      topVideoNotes.winner.name,
+      `${formatInt(topVideoNotes.score)} ${pluralize(topVideoNotes.score, 'кружочек', 'кружочка', 'кружочков')}`,
+      'Лучший способ увидеть улыбку и оказаться рядом, даже когда между вами километры.',
+      `Больше всего отправленных кружочков. Учитываем участников с ${MIN_VIDEO_NOTES} кружочками и более.`,
+      'coral',
+    );
+  } else {
+    skipLove(
+      'video_notes',
+      'Кружочек для любимого человека',
+      `В срезе мало видеокружочков (нужно минимум ${MIN_VIDEO_NOTES} у лидера).`,
+    );
+  }
+
+  // 18. Летописец наших моментов
+  const topPhotos = findTopParticipant(ctx.stats, (p) => p.photosCount);
+  if (topPhotos && topPhotos.score >= MIN_PHOTOS) {
+    pushLove(
+      'photo_master',
+      'Летописец наших моментов',
+      topPhotos.winner.name,
+      `${formatInt(topPhotos.score)} ${pluralize(topPhotos.score, 'фото', 'фото', 'фото')}`,
+      'Делится кусочками своего дня в кадрах — от утреннего кофе до красивого заката.',
+      `Больше всего сообщений с фотографиями. Для номинации нужно хотя бы ${MIN_PHOTOS}.`,
+      'lime',
+    );
+  } else {
+    skipLove(
+      'photo_master',
+      'Летописец наших моментов',
+      `Недостаточно фотографий в срезе (нужно минимум ${MIN_PHOTOS} у лидера).`,
+    );
+  }
+
+  // 19. Поток мыслей и эмоций
+  if (activeParticipantCount >= 2 && ctx.bestBurstLen >= MIN_BURST_LENGTH) {
+    const burstWinner = ctx.nameById.get(ctx.bestBurstSenderId) ?? 'Участник';
+    pushLove(
+      'burst_king',
+      'Поток мыслей и эмоций',
+      burstWinner,
+      `${formatInt(ctx.bestBurstLen)} ${pluralize(ctx.bestBurstLen, 'сообщение', 'сообщения', 'сообщений')} подряд`,
+      `Когда хочется рассказать всё и сразу, не дожидаясь паузы (${formatDateRu(ctx.bestBurstDateKey)}).`,
+      `Максимальная серия сообщений подряд от одного участника с паузой не более 10 минут (порог: от ${MIN_BURST_LENGTH} сообщений и от 2 участников).`,
+      'coral',
+    );
+  } else {
+    skipLove(
+      'burst_king',
+      'Поток мыслей и эмоций',
+      activeParticipantCount < 2
+        ? 'Для подсчёта серий между ответами нужно минимум 2 участника.'
+        : `Не было серий длиннее ${MIN_BURST_LENGTH - 1} сообщений подряд.`,
+    );
+  }
+
+  return { nominations, skippedNominations };
+}
+
+export function buildAllNominations(ctx: NominationBuildContext): {
+  nominations: NominationCard[];
+  skippedNominations: SkippedNomination[];
+} {
+  if (ctx.style === 'love') {
+    return buildLoveNominations(ctx);
+  }
+
+  const groupStyle: GroupNominationStyle = ctx.style;
+  const nominations: NominationCard[] = [];
+  const skippedNominations: SkippedNomination[] = [];
+  const activeParticipantCount = ctx.participants.length;
+
+  const addNom = (
+    id: string,
+    titles: Record<GroupNominationStyle, string>,
+    winnerName: string,
+    metricValue: string,
+    comment: string,
+    formula: string,
+    tone: NominationTone,
+    quote?: string,
+  ) => {
+    nominations.push({
+      id,
+      title: pickStyleTitle(groupStyle, titles),
       winnerName,
       metricValue,
       comment,
@@ -165,18 +725,18 @@ export function buildAllNominations(ctx: NominationBuildContext): {
 
   const skipNom = (
     id: string,
-    titles: Record<NominationStyle, string>,
+    titles: Record<GroupNominationStyle, string>,
     reason: string,
   ) => {
     skippedNominations.push({
       id,
-      title: pickStyleTitle(ctx.style, titles),
+      title: pickStyleTitle(groupStyle, titles),
       reason,
     });
   };
 
   // 1. Правки (edited)
-  const editedTitles: Record<NominationStyle, string> = {
+  const editedTitles: Record<GroupNominationStyle, string> = {
     work: 'Редактор после дедлайна',
     family: 'Семь раз проверь',
     friends18: 'Мастер переобуваний',
@@ -201,7 +761,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 2. Ответы на сообщения старше 24 ч
-  const lateReplyTitles: Record<NominationStyle, string> = {
+  const lateReplyTitles: Record<GroupNominationStyle, string> = {
     work: 'Возвращаюсь к треду',
     family: 'Вспомнил(а) через три дня',
     friends18: 'Привет из прошлого',
@@ -226,7 +786,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 3. Макс. доля сообщений в будни 10:00–18:00
-  const workdayTitles: Record<NominationStyle, string> = {
+  const workdayTitles: Record<GroupNominationStyle, string> = {
     work: 'Вместо созвона',
     family: 'На связи с работы',
     friends18: 'Рабочий день? Не слышал(а)',
@@ -262,7 +822,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 4. Чаще всех после его сообщения тишина >= 3 ч
-  const silenceTitles: Record<NominationStyle, string> = {
+  const silenceTitles: Record<GroupNominationStyle, string> = {
     work: 'Финализатор дискуссии',
     family: 'Сказал(а) как отрезал(а)',
     friends18: 'Сказал(а) как в лужу пёрнул(а)',
@@ -293,7 +853,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 5. Больше всего видеокружочков
-  const videoNoteTitles: Record<NominationStyle, string> = {
+  const videoNoteTitles: Record<GroupNominationStyle, string> = {
     work: 'Репортаж с места событий',
     family: 'Домашний видеоблог',
     friends18: 'В эфире из маршрутки',
@@ -318,7 +878,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 6. Больше всего голосовых (шт.)
-  const voiceCountTitles: Record<NominationStyle, string> = {
+  const voiceCountTitles: Record<GroupNominationStyle, string> = {
     work: 'Вместо текста — голос',
     family: 'Голос семьи',
     friends18: 'Рабочий рот',
@@ -343,7 +903,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 7. Самые длинные голосовые (сумма + макс duration_seconds)
-  const voiceLongestTitles: Record<NominationStyle, string> = {
+  const voiceLongestTitles: Record<GroupNominationStyle, string> = {
     work: 'Аудиосозвон на одного',
     family: 'Семейное радио',
     friends18: 'Слушать только на x2',
@@ -371,7 +931,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 8. Больше всего вопросов с ?
-  const questionsTitles: Record<NominationStyle, string> = {
+  const questionsTitles: Record<GroupNominationStyle, string> = {
     work: 'Аудитор задач',
     family: 'Почемучка года',
     friends18: 'Помощник прокурора',
@@ -396,7 +956,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 9. Участвует в макс. числе обсуждений (сессий)
-  const sessionTitles: Record<NominationStyle, string> = {
+  const sessionTitles: Record<GroupNominationStyle, string> = {
     work: 'В каждом треде',
     family: 'Душа компании',
     friends18: 'Эксперт «Пусть говорят»',
@@ -427,7 +987,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 10. Самые длинные паузы между своими сообщениями (при >= 10 сообщ.)
-  const silentObserverTitles: Record<NominationStyle, string> = {
+  const silentObserverTitles: Record<GroupNominationStyle, string> = {
     work: 'В режиме «не беспокоить»',
     family: 'Тихий наблюдатель',
     friends18: 'Просили подслушать, а получилось подглядеть',
@@ -457,7 +1017,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 11. Больше всех текстовых сообщений
-  const textKingTitles: Record<NominationStyle, string> = {
+  const textKingTitles: Record<GroupNominationStyle, string> = {
     work: 'Главный стенографист',
     family: 'Главный рассказчик',
     friends18: 'Рабочие пальчики',
@@ -481,8 +1041,8 @@ export function buildAllNominations(ctx: NominationBuildContext): {
     );
   }
 
-  // 12. Словарь мата (только Друзья 18+) / Вежливые слова (Коллеги и Семья)
-  const toneTitles: Record<NominationStyle, string> = {
+  // 12. Словарь мата (только Друзья 18+) / Вежливые слова (Коллеги, Семья)
+  const toneTitles: Record<GroupNominationStyle, string> = {
     work: 'Мастер делового тона',
     family: 'Хранитель доброты',
     friends18: 'Сенсей русскоматерного',
@@ -528,7 +1088,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 13. Пересылки + GIF + стикеры
-  const memeTitles: Record<NominationStyle, string> = {
+  const memeTitles: Record<GroupNominationStyle, string> = {
     work: 'Поставщик пятничных гифок',
     family: 'Мастер открыток и картинок',
     friends18: 'Мемолог года',
@@ -553,7 +1113,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 14. Ночные сообщения (00:00–05:59)
-  const nightTitles: Record<NominationStyle, string> = {
+  const nightTitles: Record<GroupNominationStyle, string> = {
     work: 'Ночная смена',
     family: 'Полуночник семьи',
     friends18: 'Ночной дозор',
@@ -582,7 +1142,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 15. Короткие ответы <= 10 символов
-  const shortTitles: Record<NominationStyle, string> = {
+  const shortTitles: Record<GroupNominationStyle, string> = {
     work: 'Коротко и по делу',
     family: 'Краткость — сестра таланта',
     friends18: 'Экономит буквы на чёрный день',
@@ -607,7 +1167,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 16. Рекорд сообщений за 1 календарный день
-  const dailyRecordTitles: Record<NominationStyle, string> = {
+  const dailyRecordTitles: Record<GroupNominationStyle, string> = {
     work: 'Герой дедлайна',
     family: 'День больших новостей',
     friends18: 'Спринтер чата',
@@ -632,7 +1192,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 17. Больше всего уникальных активных дней
-  const activeDaysTitles: Record<NominationStyle, string> = {
+  const activeDaysTitles: Record<GroupNominationStyle, string> = {
     work: 'Стабильный аптайм',
     family: 'Каждый день на связи',
     friends18: ctx.anonymizeNames
@@ -659,7 +1219,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 18. Файлы и ссылки (file + URL)
-  const filesLinksTitles: Record<NominationStyle, string> = {
+  const filesLinksTitles: Record<GroupNominationStyle, string> = {
     work: 'Архивариус базы знаний',
     family: 'Хранитель рецептов и ссылок',
     friends18: 'Достал(а) из шкафа',
@@ -690,7 +1250,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 19. Больше всего фото (photo)
-  const photoTitles: Record<NominationStyle, string> = {
+  const photoTitles: Record<GroupNominationStyle, string> = {
     work: 'Мастер скриншотов',
     family: 'Семейный фотограф',
     friends18: 'Папарацци года',
@@ -715,7 +1275,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 20. Больше всего видео (video_file + кружочки)
-  const videoTitles: Record<NominationStyle, string> = {
+  const videoTitles: Record<GroupNominationStyle, string> = {
     work: 'Демо-оператор',
     family: 'Оператор праздников',
     friends18: 'Режиссёр без бюджета',
@@ -745,6 +1305,11 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   // --- Дополнительные непересекающиеся номинации из базового набора ---
 
   // 21. Стена текста
+  const wallTitles: Record<GroupNominationStyle, string> = {
+    work: 'Стена текста',
+    family: 'Стена текста',
+    friends18: 'Стена текста',
+  };
   if (ctx.longestWallMsg && ctx.longestWallMsg.charLength >= MIN_WALL_CHARS) {
     const wallAuthor =
       ctx.nameById.get(ctx.longestWallMsg.senderId) ??
@@ -758,7 +1323,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
 
     nominations.push({
       id: 'wall_of_text',
-      title: 'Стена текста',
+      title: pickStyleTitle(groupStyle, wallTitles),
       winnerName: wallAuthor,
       metricValue: `${formatInt(ctx.longestWallMsg.charLength)} ${pluralize(ctx.longestWallMsg.charLength, 'символ', 'символа', 'символов')}`,
       comment: `Монументальное послание от ${formatDateRu(ctx.longestWallMsg.dateKey)} (${formatInt(wallWords)} ${pluralize(wallWords, 'слово', 'слова', 'слов')} в одном сообщении).`,
@@ -769,12 +1334,17 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   } else {
     skippedNominations.push({
       id: 'wall_of_text',
-      title: 'Стена текста',
+      title: pickStyleTitle(groupStyle, wallTitles),
       reason: `Нет собственных (непересланных) сообщений длиннее ${MIN_WALL_CHARS} символов.`,
     });
   }
 
   // 22. Возвращение года
+  const comebackTitles: Record<GroupNominationStyle, string> = {
+    work: 'Возвращение года',
+    family: 'Возвращение года',
+    friends18: 'Возвращение года',
+  };
   if (ctx.comebackMsg && ctx.longestPauseSec >= MIN_COMEBACK_PAUSE_SEC) {
     const comebackAuthor =
       ctx.nameById.get(ctx.comebackMsg.senderId) ?? ctx.comebackMsg.senderName;
@@ -784,7 +1354,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
 
     nominations.push({
       id: 'comeback',
-      title: 'Возвращение года',
+      title: pickStyleTitle(groupStyle, comebackTitles),
       winnerName: comebackAuthor,
       metricValue: `после паузы ${formatDurationRu(ctx.longestPauseSec)}`,
       comment: `Тишина длилась с ${formatDateRu(ctx.longestPauseFrom)} до ${formatDateRu(ctx.longestPauseTo)} — именно этим сообщением чат снова ожил.`,
@@ -796,12 +1366,17 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   } else {
     skippedNominations.push({
       id: 'comeback',
-      title: 'Возвращение года',
+      title: pickStyleTitle(groupStyle, comebackTitles),
       reason: 'В выбранном периоде не было пауз длиннее 24 часов.',
     });
   }
 
   // 23. Чатовый пинг-понг
+  const pingPongTitles: Record<GroupNominationStyle, string> = {
+    work: 'Чатовый пинг-понг',
+    family: 'Чатовый пинг-понг',
+    friends18: 'Чатовый пинг-понг',
+  };
   const eligiblePingPong = ctx.participants
     .filter(
       (p) =>
@@ -814,7 +1389,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
     const fastest = eligiblePingPong[0]!;
     nominations.push({
       id: 'ping_pong',
-      title: 'Чатовый пинг-понг',
+      title: pickStyleTitle(groupStyle, pingPongTitles),
       winnerName: fastest.name,
       metricValue: `медиана ${formatDurationRu(fastest.medianReplySec ?? 0)}`,
       comment: `Мяч не успевает коснуться стола — учтено ${formatInt(fastest.replySampleSize)} быстрых ответов в диалогах.`,
@@ -824,12 +1399,17 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   } else {
     skippedNominations.push({
       id: 'ping_pong',
-      title: 'Чатовый пинг-понг',
+      title: pickStyleTitle(groupStyle, pingPongTitles),
       reason: `Нужно минимум 2 участника с ${MIN_REPLIES_FOR_PING_PONG}+ диалоговыми ответами в пределах 6 часов.`,
     });
   }
 
   // 24. Слово-паразит года
+  const fillerTitles: Record<GroupNominationStyle, string> = {
+    work: 'Слово-паразит года',
+    family: 'Слово-паразит года',
+    friends18: 'Слово-паразит года',
+  };
   let topFiller: { word: string; count: number } | null = null;
   for (const [word, count] of ctx.fillerCounts.entries()) {
     if (!topFiller || count > topFiller.count) {
@@ -851,7 +1431,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
 
     nominations.push({
       id: 'filler_word',
-      title: 'Слово-паразит года',
+      title: pickStyleTitle(groupStyle, fillerTitles),
       winnerName: `«${topFiller.word}»`,
       metricValue: `${formatInt(topFiller.count)} ${pluralize(topFiller.count, 'упоминание', 'упоминания', 'упоминаний')}`,
       comment:
@@ -864,17 +1444,22 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   } else {
     skippedNominations.push({
       id: 'filler_word',
-      title: 'Слово-паразит года',
+      title: pickStyleTitle(groupStyle, fillerTitles),
       reason: `Слова из разговорного словаря встречались реже ${MIN_FILLER_COUNT} раз.`,
     });
   }
 
   // 25. Три сообщения — и понеслось
+  const burstTitles: Record<GroupNominationStyle, string> = {
+    work: 'Три сообщения — и понеслось',
+    family: 'Три сообщения — и понеслось',
+    friends18: 'Три сообщения — и понеслось',
+  };
   if (activeParticipantCount >= 2 && ctx.bestBurstLen >= MIN_BURST_LENGTH) {
     const burstWinner = ctx.nameById.get(ctx.bestBurstSenderId) ?? 'Участник';
     nominations.push({
       id: 'burst_king',
-      title: 'Три сообщения — и понеслось',
+      title: pickStyleTitle(groupStyle, burstTitles),
       winnerName: burstWinner,
       metricValue: `${formatInt(ctx.bestBurstLen)} ${pluralize(ctx.bestBurstLen, 'сообщение', 'сообщения', 'сообщений')} подряд`,
       comment: `Мысль приходила порциями без паузы на передышку (${formatDateRu(ctx.bestBurstDateKey)}).`,
@@ -884,7 +1469,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   } else {
     skippedNominations.push({
       id: 'burst_king',
-      title: 'Три сообщения — и понеслось',
+      title: pickStyleTitle(groupStyle, burstTitles),
       reason:
         activeParticipantCount < 2
           ? 'Для подсчёта серий между ответами нужно минимум 2 участника.'
@@ -893,6 +1478,11 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   }
 
   // 26. Главный будильник
+  const alarmTitles: Record<GroupNominationStyle, string> = {
+    work: 'Главный будильник',
+    family: 'Главный будильник',
+    friends18: 'Главный будильник',
+  };
   if (activeParticipantCount >= 2 && ctx.activeDays >= MIN_ALARM_ACTIVE_DAYS) {
     const startsBySender = new Map<string, number>();
     for (const senderId of ctx.dayFirstSenderMap.values()) {
@@ -912,7 +1502,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
       const share = Math.round((alarmDays / ctx.activeDays) * 100);
       nominations.push({
         id: 'alarm_clock',
-        title: 'Главный будильник',
+        title: pickStyleTitle(groupStyle, alarmTitles),
         winnerName: ctx.nameById.get(alarmSenderId) ?? 'Участник',
         metricValue: `${formatInt(alarmDays)} ${pluralize(alarmDays, 'день', 'дня', 'дней')} из ${formatInt(ctx.activeDays)}`,
         comment: `Открывает переписку дня в ${share}% активных дней — пока остальные только раскачиваются.`,
@@ -923,7 +1513,7 @@ export function buildAllNominations(ctx: NominationBuildContext): {
   } else {
     skippedNominations.push({
       id: 'alarm_clock',
-      title: 'Главный будильник',
+      title: pickStyleTitle(groupStyle, alarmTitles),
       reason:
         activeParticipantCount < 2
           ? 'Нужно минимум 2 участника в чате.'

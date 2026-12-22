@@ -11,6 +11,7 @@ import type {
   AnalysisReport,
   CardFormatKey,
   NominationCard,
+  NominationStyle,
   NominationTone,
 } from '../types/telegram';
 import { CARD_FORMATS } from './formats';
@@ -77,7 +78,42 @@ const LIGHT_PALETTE: CardPalette = {
   nightBar: '#335C8D',
 };
 
-function getCardPalette(theme: CardTheme): CardPalette {
+const ROMANTIC_DARK_PALETTE: CardPalette = {
+  paper: '#140D11',
+  surface: '#1F141A',
+  surfaceAlt: '#2B1B24',
+  dark: '#23131C',
+  ink: '#FAF2F4',
+  muted: '#C3A2AE',
+  border: '#3E2632',
+  accent: '#F47296',
+  accentInk: '#240711',
+  accentSoft: '#351926',
+  accentOnDark: '#F6C177',
+  signal: '#FF8A65',
+  nightBar: '#9B6B8F',
+};
+
+const ROMANTIC_LIGHT_PALETTE: CardPalette = {
+  paper: '#FDF7F8',
+  surface: '#FFFFFF',
+  surfaceAlt: '#F6E8EC',
+  dark: '#2D141E',
+  ink: '#261119',
+  muted: '#6E4C58',
+  border: '#E9D3DA',
+  accent: '#BE185D',
+  accentInk: '#FFFFFF',
+  accentSoft: '#FDE8EE',
+  accentOnDark: '#F6C177',
+  signal: '#D9466E',
+  nightBar: '#8B5A78',
+};
+
+function getCardPalette(theme: CardTheme, style?: NominationStyle): CardPalette {
+  if (style === 'love') {
+    return theme === 'dark' ? ROMANTIC_DARK_PALETTE : ROMANTIC_LIGHT_PALETTE;
+  }
   return theme === 'dark' ? DARK_PALETTE : LIGHT_PALETTE;
 }
 
@@ -93,6 +129,13 @@ function toneColors(
 } {
   if (theme === 'dark') {
     switch (tone) {
+      case 'rose':
+        return {
+          headerBg: '#3D1A28',
+          headerFg: '#FAF2F4',
+          badgeBg: '#F47296',
+          badgeFg: '#240711',
+        };
       case 'cobalt':
         return {
           headerBg: '#1F3A28',
@@ -120,6 +163,13 @@ function toneColors(
   }
 
   switch (tone) {
+    case 'rose':
+      return {
+        headerBg: '#BE185D',
+        headerFg: '#FFFFFF',
+        badgeBg: '#FFF1F5',
+        badgeFg: '#261119',
+      };
     case 'cobalt':
       return {
         headerBg: palette.accent,
@@ -326,8 +376,9 @@ function drawNominationContent(
   baseW: number,
   baseH: number,
   theme: CardTheme,
+  nominationStyle?: NominationStyle,
 ): void {
-  const palette = getCardPalette(theme);
+  const palette = getCardPalette(theme, nominationStyle);
   const isWide = baseW > 1400;
   const isSquare = baseW === baseH;
   const isStory = baseH >= 1700;
@@ -776,7 +827,7 @@ export function renderStorySlideCanvas(
   const isWide = formatKey === '16:9';
   const isSquare = formatKey === '1:1';
   const isStory = formatKey === '9:16';
-  const palette = getCardPalette(theme);
+  const palette = getCardPalette(theme, report.nominationStyle);
   const periodLabel = `${formatDateRu(report.dateFrom)} — ${formatDateRu(report.dateTo)}`;
 
   const canvas = document.createElement('canvas');
@@ -798,6 +849,7 @@ export function renderStorySlideCanvas(
       baseW,
       baseH,
       theme,
+      report.nominationStyle,
     );
     return canvas;
   }
@@ -828,13 +880,18 @@ export function renderStorySlideCanvas(
       2,
     );
 
+    const coverBadge =
+      report.nominationStyle === 'love'
+        ? `Любимые · ${formatChatTypeRu(report.chatType)}`
+        : formatChatTypeRu(report.chatType);
+    ctx.font = cardFont(700, 22);
+    const badgeW = Math.min(area.w - 96, Math.max(300, ctx.measureText(coverBadge).width + 44));
     ctx.fillStyle = palette.accentSoft;
-    drawRoundedRect(ctx, area.x + 48, hy + 46, 360, 44, 22);
+    drawRoundedRect(ctx, area.x + 48, hy + 46, badgeW, 44, 22);
     ctx.fill();
     ctx.fillStyle = palette.accent;
-    ctx.font = cardFont(700, 22);
     ctx.textBaseline = 'middle';
-    ctx.fillText(formatChatTypeRu(report.chatType), area.x + 68, hy + 68);
+    ctx.fillText(coverBadge, area.x + 68, hy + 68, badgeW - 36);
 
     ctx.textBaseline = 'top';
     ctx.fillStyle = palette.ink;
@@ -1291,7 +1348,386 @@ export function renderStorySlideCanvas(
     return canvas;
   }
 
+  if (report.coupleStats && (
+    slide.kind === 'love_confessions' ||
+    slide.kind === 'love_tenderness' ||
+    slide.kind === 'love_rituals' ||
+    slide.kind === 'love_sync'
+  )) {
+    const cs = report.coupleStats;
+    const availH = area.bottomY - area.y;
+
+    const drawHeader = (title: string) => {
+      ctx.fillStyle = palette.ink;
+      const titleSize = isStory ? 54 : isWide ? 44 : 42;
+      ctx.font = cardFont(700, titleSize, DISPLAY_FONT_STACK);
+      return drawTextBlock(ctx, title, area.x, area.y + 6, area.w, titleSize * 1.18, 2);
+    };
+
+    const drawSplitMeter = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      items: Array<{ participantName: string; count: number }>,
+      caption: string,
+    ) => {
+      drawCleanCard(ctx, x, y, w, h, 20, palette.surface, palette.border, 2);
+      const total = items.reduce((s, it) => s + it.count, 0) || 1;
+      const barY = y + (isStory ? 96 : 62);
+      const barW = w - 56;
+      const barH = isStory ? 34 : 26;
+      ctx.fillStyle = palette.surfaceAlt;
+      drawRoundedRect(ctx, x + 28, barY, barW, barH, barH / 2);
+      ctx.fill();
+
+      const firstItem = items[0];
+      const secondItem = items[1];
+      if (firstItem && firstItem.count > 0) {
+        const fw = Math.max(barH, Math.round((firstItem.count / total) * barW));
+        ctx.fillStyle = palette.accent;
+        drawRoundedRect(ctx, x + 28, barY, Math.min(barW, fw), barH, barH / 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = palette.muted;
+      ctx.font = cardFont(600, isStory ? 22 : 18);
+      ctx.fillText(caption, x + 28, y + (isStory ? 30 : 20), w - 56);
+
+      const legY = barY + barH + (isStory ? 28 : 16);
+      if (firstItem) {
+        ctx.fillStyle = palette.accent;
+        ctx.font = cardFont(700, isStory ? 24 : 19);
+        ctx.fillText(
+          `${firstItem.participantName}: ${formatInt(firstItem.count)} (${Math.round((firstItem.count / total) * 100)}%)`,
+          x + 28,
+          legY,
+          barW / 2 - 10,
+        );
+      }
+      if (secondItem) {
+        ctx.fillStyle = palette.accentOnDark;
+        ctx.font = cardFont(700, isStory ? 24 : 19);
+        ctx.textAlign = 'right';
+        ctx.fillText(
+          `${secondItem.participantName}: ${formatInt(secondItem.count)} (${Math.round((secondItem.count / total) * 100)}%)`,
+          x + w - 28,
+          legY,
+          barW / 2 - 10,
+        );
+        ctx.textAlign = 'left';
+      }
+    };
+
+    if (slide.kind === 'love_confessions') {
+      const lc = cs.loveConfessions;
+      let cy = drawHeader('Признания в любви') + (isStory ? 28 : 16);
+      const heroH = isStory ? 390 : isWide ? 220 : 240;
+      drawCleanCard(ctx, area.x, cy, area.w, heroH, 26, palette.dark, palette.border, 2);
+      ctx.fillStyle = palette.accent;
+      ctx.font = cardFont(700, isStory ? 112 : 76, DISPLAY_FONT_STACK);
+      ctx.fillText(formatInt(lc.totalMessages), area.x + 40, cy + (isStory ? 44 : 26), area.w - 80);
+      ctx.fillStyle = palette.ink;
+      ctx.font = cardFont(600, isStory ? 30 : 24);
+      ctx.fillText(
+        pluralize(lc.totalMessages, 'сообщение с признанием', 'сообщения с признаниями', 'сообщений с признаниями'),
+        area.x + 40,
+        cy + (isStory ? 210 : 132),
+        area.w - 80,
+      );
+      const firstNote = lc.firstConfession
+        ? `Первое в срезе: ${formatDateRu(lc.firstConfession.dateKey)} (${lc.firstConfession.participantName}) · Дней с «люблю»: ${formatInt(lc.loveDaysCount)}`
+        : `Дней с признаниями: ${formatInt(lc.loveDaysCount)}`;
+      ctx.fillStyle = palette.muted;
+      ctx.font = cardFont(500, isStory ? 22 : 18);
+      drawTextBlock(ctx, firstNote, area.x + 40, cy + (isStory ? 276 : 174), area.w - 80, 28, 2);
+      cy += heroH + (isStory ? 28 : 18);
+
+      if (lc.byParticipant.length >= 2) {
+        const splitH = isStory ? 220 : 148;
+        drawSplitMeter(area.x, cy, area.w, splitH, lc.byParticipant, 'Кто чаще признаётся');
+        cy += splitH + (isStory ? 28 : 18);
+      }
+
+      const br = lc.breakdown;
+      const brItems = [
+        { label: 'Признания', value: br.love, accent: true },
+        { label: 'Неоднозначно', value: br.ambiguous, accent: false },
+        { label: 'Отрицания', value: br.negated, accent: false },
+        { label: '«Люблю пиццу»', value: br.other, accent: false },
+      ];
+      const remH = area.bottomY - cy;
+      if (remH >= 110) {
+        ctx.fillStyle = palette.muted;
+        ctx.font = cardFont(600, isStory ? 22 : 18);
+        ctx.fillText('Честный подсчёт без ИИ: не каждое «люблю» — признание', area.x, cy, area.w);
+        cy += isStory ? 40 : 32;
+        const cols = isWide ? 4 : 2;
+        const gap = 16;
+        const tw = (area.w - gap * (cols - 1)) / cols;
+        const th = Math.min(isStory ? 190 : 128, Math.floor((area.bottomY - cy - (cols === 2 ? gap : 0)) / (4 / cols)));
+        brItems.forEach((it, idx) => {
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const tx = area.x + col * (tw + gap);
+          const ty = cy + row * (th + gap);
+          drawCleanCard(ctx, tx, ty, tw, th, 18, palette.surface, it.accent ? palette.accent : palette.border, 2);
+          ctx.fillStyle = palette.muted;
+          ctx.font = cardFont(600, isStory ? 20 : 16);
+          ctx.fillText(it.label, tx + 22, ty + 18, tw - 44);
+          ctx.fillStyle = it.accent ? palette.accent : palette.ink;
+          ctx.font = cardFont(700, isStory ? 46 : 34);
+          ctx.fillText(formatInt(it.value), tx + 22, ty + Math.max(46, th * 0.44), tw - 44);
+        });
+      }
+      return canvas;
+    }
+
+    if (slide.kind === 'love_tenderness') {
+      const cyStart = drawHeader('Нежность и сердечки') + (isStory ? 30 : 18);
+      const gap = 22;
+      const bodyH = area.bottomY - cyStart;
+      const cardW = isStory ? area.w : (area.w - gap) / 2;
+      const cardH = isStory
+        ? Math.min(540, Math.floor((bodyH - gap - 180) / 2))
+        : Math.min(460, bodyH - (bodyH > 540 ? 150 : 0));
+
+      // Карточка 1: Ласковые обращения
+      drawCleanCard(ctx, area.x, cyStart, cardW, cardH, 24, palette.surface, palette.border, 2);
+      ctx.fillStyle = palette.muted;
+      ctx.font = cardFont(600, isStory ? 24 : 20);
+      ctx.fillText('Ласковые обращения', area.x + 30, cyStart + 28, cardW - 60);
+      ctx.fillStyle = palette.accent;
+      ctx.font = cardFont(700, isStory ? 76 : 56, DISPLAY_FONT_STACK);
+      ctx.fillText(formatInt(cs.cuteWords.total), area.x + 30, cyStart + (isStory ? 78 : 66), cardW - 60);
+      const cuteList = cs.cuteWords.topWords.slice(0, 5);
+      let wy = cyStart + (isStory ? 200 : 162);
+      cuteList.forEach((w) => {
+        if (wy + 38 > cyStart + cardH - 18) return;
+        ctx.fillStyle = palette.ink;
+        ctx.font = cardFont(600, isStory ? 27 : 21);
+        ctx.fillText(w.word, area.x + 30, wy, cardW - 140);
+        ctx.fillStyle = palette.accentOnDark;
+        ctx.textAlign = 'right';
+        ctx.fillText(formatInt(w.count), area.x + cardW - 30, wy, 90);
+        ctx.textAlign = 'left';
+        wy += isStory ? 52 : 42;
+      });
+
+      // Карточка 2: Сердечки и поцелуи
+      const c2x = isStory ? area.x : area.x + cardW + gap;
+      const c2y = isStory ? cyStart + cardH + gap : cyStart;
+      drawCleanCard(ctx, c2x, c2y, cardW, cardH, 24, palette.surface, palette.border, 2);
+      ctx.fillStyle = palette.muted;
+      ctx.font = cardFont(600, isStory ? 24 : 20);
+      ctx.fillText('Сердечки и поцелуи', c2x + 30, c2y + 28, cardW - 60);
+      ctx.fillStyle = palette.accent;
+      ctx.font = cardFont(700, isStory ? 76 : 56, DISPLAY_FONT_STACK);
+      ctx.fillText(formatInt(cs.hearts.total), c2x + 30, c2y + (isStory ? 78 : 66), cardW - 60);
+      const emList = cs.hearts.topEmojis
+        .slice(0, 6)
+        .map((e) => `${e.emoji} ${formatInt(e.count)}`)
+        .join('   ');
+      ctx.fillStyle = palette.ink;
+      ctx.font = cardFont(600, isStory ? 40 : 30);
+      drawTextBlock(
+        ctx,
+        emList || '—',
+        c2x + 30,
+        c2y + (isStory ? 220 : 176),
+        cardW - 60,
+        isStory ? 62 : 48,
+        3,
+      );
+
+      const tendY = isStory ? c2y + cardH + gap : cyStart + cardH + gap;
+      if (cs.tenderness.length >= 2 && area.bottomY - tendY >= 120) {
+        const tendH = Math.min(isStory ? 220 : 140, area.bottomY - tendY);
+        drawCleanCard(ctx, area.x, tendY, area.w, tendH, 22, palette.dark, palette.border, 2);
+        ctx.fillStyle = palette.accentOnDark;
+        ctx.font = cardFont(600, isStory ? 22 : 18);
+        ctx.fillText('Индекс нежности (баллов на 100 сообщений)', area.x + 30, tendY + 24, area.w - 60);
+        const colW = (area.w - 60) / 2;
+        cs.tenderness.slice(0, 2).forEach((t, idx) => {
+          const tx = area.x + 30 + idx * colW;
+          ctx.fillStyle = palette.ink;
+          ctx.font = cardFont(700, isStory ? 34 : 26);
+          ctx.fillText(
+            `${t.participantName}: ${formatDecimal(t.scorePer100)}`,
+            tx,
+            tendY + (isStory ? 96 : 68),
+            colW - 18,
+          );
+        });
+      }
+      return canvas;
+    }
+
+    if (slide.kind === 'love_rituals') {
+      let cy = drawHeader('Наши ритуалы') + (isStory ? 28 : 16);
+      const nonZero = cs.rituals.filter((r) => r.total > 0).slice(0, 6);
+      const cols = isWide ? 3 : 2;
+      const rows = Math.max(1, Math.ceil(nonZero.length / cols));
+      const gap = 18;
+      const bottomReserve = isStory ? 260 : 168;
+      const gridH = Math.max(160, area.bottomY - cy - bottomReserve - gap);
+      const cellW = (area.w - gap * (cols - 1)) / cols;
+      const cellH = Math.min(isStory ? 290 : 190, Math.floor((gridH - gap * (rows - 1)) / rows));
+
+      nonZero.forEach((r, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const rx = area.x + col * (cellW + gap);
+        const ry = cy + row * (cellH + gap);
+        drawCleanCard(ctx, rx, ry, cellW, cellH, 20, palette.surface, palette.border, 2);
+        ctx.fillStyle = palette.muted;
+        ctx.font = cardFont(600, isStory ? 23 : 19);
+        ctx.fillText(r.label, rx + 24, ry + 22, cellW - 48);
+        ctx.fillStyle = palette.accent;
+        ctx.font = cardFont(700, isStory ? 56 : 42, DISPLAY_FONT_STACK);
+        ctx.fillText(formatInt(r.total), rx + 24, ry + (isStory ? 76 : 58), cellW - 48);
+        const leader = r.byParticipant[0];
+        if (leader && leader.count > 0 && cellH >= 145) {
+          ctx.fillStyle = palette.ink;
+          ctx.font = cardFont(500, isStory ? 21 : 17);
+          ctx.fillText(
+            `Чаще: ${leader.participantName} (${formatInt(leader.count)})`,
+            rx + 24,
+            ry + cellH - 46,
+            cellW - 48,
+          );
+        }
+      });
+
+      cy += rows * cellH + Math.max(0, rows - 1) * gap + gap;
+      const footH = Math.min(isStory ? 230 : 150, area.bottomY - cy);
+      if (footH >= 110) {
+        drawCleanCard(ctx, area.x, cy, area.w, footH, 22, palette.dark, palette.border, 2);
+        const halfW = (area.w - 60) / 2;
+        ctx.fillStyle = palette.accentOnDark;
+        ctx.font = cardFont(600, isStory ? 22 : 18);
+        ctx.fillText('Баланс «Мы» vs «Я»', area.x + 30, cy + 24, halfW - 16);
+        ctx.fillStyle = palette.ink;
+        ctx.font = cardFont(700, isStory ? 44 : 32);
+        ctx.fillText(`${cs.pronouns.weSharePercent}% «мы»`, area.x + 30, cy + (isStory ? 78 : 58), halfW - 16);
+        ctx.fillStyle = palette.muted;
+        ctx.font = cardFont(500, isStory ? 20 : 16);
+        ctx.fillText(
+          `«мы»: ${formatInt(cs.pronouns.weCount)} · «я»: ${formatInt(cs.pronouns.iCount)}`,
+          area.x + 30,
+          cy + footH - 42,
+          halfW - 16,
+        );
+
+        const dayLeader = cs.initiative.dayFirst[0];
+        ctx.fillStyle = palette.accent;
+        ctx.font = cardFont(600, isStory ? 22 : 18);
+        ctx.fillText('Кто пишет первым за день', area.x + 30 + halfW + 16, cy + 24, halfW - 16);
+        ctx.fillStyle = palette.ink;
+        ctx.font = cardFont(700, isStory ? 38 : 28);
+        ctx.fillText(
+          dayLeader ? dayLeader.participantName : '—',
+          area.x + 30 + halfW + 16,
+          cy + (isStory ? 82 : 60),
+          halfW - 16,
+        );
+        if (dayLeader) {
+          ctx.fillStyle = palette.muted;
+          ctx.font = cardFont(500, isStory ? 20 : 16);
+          ctx.fillText(
+            `${formatInt(dayLeader.count)} дн. открыл(а) чат`,
+            area.x + 30 + halfW + 16,
+            cy + footH - 42,
+            halfW - 16,
+          );
+        }
+      }
+      return canvas;
+    }
+
+    // love_sync
+    let cy = drawHeader('Синхронность и общий язык') + (isStory ? 28 : 16);
+    const sync = cs.synchrony;
+    if (sync && !sync.lowData) {
+      const heroH = isStory ? 300 : 200;
+      const syncW = isWide ? area.w * 0.44 : area.w;
+      drawCleanCard(ctx, area.x, cy, syncW, heroH, 24, palette.dark, palette.border, 2);
+      ctx.fillStyle = palette.accent;
+      ctx.font = cardFont(700, isStory ? 104 : 74, DISPLAY_FONT_STACK);
+      ctx.fillText(`${sync.index}%`, area.x + 36, cy + (isStory ? 46 : 26), syncW - 72);
+      ctx.fillStyle = palette.ink;
+      ctx.font = cardFont(600, isStory ? 26 : 21);
+      drawTextBlock(
+        ctx,
+        'Похожесть словаря, манеры письма и ритма',
+        area.x + 36,
+        cy + (isStory ? 190 : 126),
+        syncW - 72,
+        30,
+        2,
+      );
+
+      const barsX = isWide ? area.x + syncW + 24 : area.x;
+      const barsY = isWide ? cy : cy + heroH + 22;
+      const barsW = isWide ? area.w - syncW - 24 : area.w;
+      const barsH = isWide ? heroH : isStory ? 360 : 230;
+      drawCleanCard(ctx, barsX, barsY, barsW, barsH, 22, palette.surface, palette.border, 2);
+
+      const syncRows: Array<[string, number]> = [
+        ['Общие слова (Жаккар)', sync.jaccardPercent],
+        ['Частоты слов (косинус)', sync.cosinePercent],
+        ['Стиль сообщений', sync.stylePercent],
+        ['Время активности', sync.hourSimPercent],
+      ];
+      const step = barsH / 4;
+      syncRows.forEach(([label, pct], i) => {
+        const ry = barsY + i * step + (isStory ? 18 : 12);
+        ctx.fillStyle = palette.ink;
+        ctx.font = cardFont(600, isStory ? 22 : 17);
+        ctx.fillText(label, barsX + 24, ry, barsW - 120);
+        ctx.fillStyle = palette.accent;
+        ctx.textAlign = 'right';
+        ctx.fillText(`${pct}%`, barsX + barsW - 24, ry, 80);
+        ctx.textAlign = 'left';
+
+        const trackY = ry + (isStory ? 38 : 26);
+        const trackW = barsW - 48;
+        const trackH = isStory ? 16 : 10;
+        ctx.fillStyle = palette.surfaceAlt;
+        drawRoundedRect(ctx, barsX + 24, trackY, trackW, trackH, trackH / 2);
+        ctx.fill();
+        if (pct > 0) {
+          ctx.fillStyle = i === 0 ? palette.accent : palette.accentOnDark;
+          drawRoundedRect(
+            ctx,
+            barsX + 24,
+            trackY,
+            Math.max(trackH, Math.round((pct / 100) * trackW)),
+            trackH,
+            trackH / 2,
+          );
+          ctx.fill();
+        }
+      });
+
+      cy = isWide ? cy + heroH + 24 : barsY + barsH + 24;
+    }
+
+    if (cs.sharedLanguage.length > 0 && area.bottomY - cy >= 140) {
+      const langH = Math.min(availH, area.bottomY - cy);
+      drawCleanCard(ctx, area.x, cy, area.w, langH, 24, palette.surface, palette.border, 2);
+      ctx.fillStyle = palette.muted;
+      ctx.font = cardFont(600, isStory ? 24 : 19);
+      ctx.fillText('Наш общий язык — слова, которые часто пишете вы оба', area.x + 30, cy + 28, area.w - 60);
+      ctx.fillStyle = palette.accent;
+      ctx.font = cardFont(700, isStory ? 38 : 28, DISPLAY_FONT_STACK);
+      const wordsStr = cs.sharedLanguage.slice(0, 10).map((w) => w.word).join('  ·  ');
+      drawTextBlock(ctx, wordsStr, area.x + 30, cy + (isStory ? 96 : 74), area.w - 60, isStory ? 54 : 42, 4);
+    }
+    return canvas;
+  }
+
   // outro
+  const isLove = report.nominationStyle === 'love';
   const outroH = isStory ? 620 : 540;
   const oy = area.y + Math.max(20, (area.bottomY - area.y - outroH) / 2);
   drawCleanCard(
@@ -1307,25 +1743,31 @@ export function renderStorySlideCanvas(
   );
   ctx.fillStyle = palette.accent;
   ctx.font = cardFont(700, 24);
-  ctx.fillText('Финал истории', area.x + 48, oy + 52);
+  ctx.fillText(isLove ? 'Финал нашей истории' : 'Финал истории', area.x + 48, oy + 52);
 
   ctx.fillStyle = palette.ink;
-  ctx.font = cardFont(700, isStory ? 60 : 46, DISPLAY_FONT_STACK);
+  ctx.font = cardFont(700, isStory ? 56 : 44, DISPLAY_FONT_STACK);
   const afterOutro = drawTextBlock(
     ctx,
-    'Продолжение следует в новых сообщениях',
+    isLove
+      ? 'История продолжается в каждом «доброе утро»'
+      : 'Продолжение следует в новых сообщениях',
     area.x + 48,
     oy + 112,
     area.w - 96,
-    isStory ? 72 : 60,
+    isStory ? 68 : 56,
     3,
   );
 
+  const outroBody =
+    isLove && report.coupleStats
+      ? `Признаний: ${formatInt(report.coupleStats.loveConfessions.totalMessages)} · Ласковых слов: ${formatInt(report.coupleStats.cuteWords.total)} · Сердечек: ${formatInt(report.coupleStats.hearts.total)}. Все расчёты выполнены локально в браузере.`
+      : 'Все расчёты и экспорт выполнены локально в браузере без отправки переписки на сервер.';
   ctx.fillStyle = palette.muted;
   ctx.font = cardFont(500, 25);
   drawTextBlock(
     ctx,
-    'Все расчёты и экспорт выполнены локально в браузере без отправки переписки на сервер.',
+    outroBody,
     area.x + 48,
     afterOutro + 28,
     area.w - 96,
@@ -1342,6 +1784,7 @@ export function renderNominationCardCanvas(
   periodLabel: string,
   aspect: CardFormatKey,
   theme: CardTheme = 'dark',
+  nominationStyle?: NominationStyle,
 ): HTMLCanvasElement {
   const spec = CARD_FORMATS[aspect];
   const canvas = document.createElement('canvas');
@@ -1359,6 +1802,7 @@ export function renderNominationCardCanvas(
     spec.baseWidth,
     spec.baseHeight,
     theme,
+    nominationStyle,
   );
   return canvas;
 }
@@ -1374,7 +1818,7 @@ export function renderSummaryPosterCanvas(
   const isStory = aspect === '9:16';
   const isWide = aspect === '16:9';
   const isSquare = aspect === '1:1';
-  const palette = getCardPalette(theme);
+  const palette = getCardPalette(theme, report.nominationStyle);
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -1404,17 +1848,18 @@ export function renderSummaryPosterCanvas(
     theme === 'dark' ? 2 : 0,
   );
 
-  ctx.fillStyle = theme === 'dark' ? '#222630' : '#1E2429';
-  drawRoundedRect(ctx, margin + 36, y + 30, 420, 40, 20);
+  const badgeText =
+    report.nominationStyle === 'love'
+      ? `Любимые · ${formatChatTypeRu(report.chatType)}`
+      : `${formatChatTypeRu(report.chatType)} · Итоги`;
+  ctx.font = cardFont(700, 21);
+  const badgeW = Math.min(contentW - 72, Math.max(360, ctx.measureText(badgeText).width + 44));
+  ctx.fillStyle = report.nominationStyle === 'love' ? '#3D1A28' : theme === 'dark' ? '#222630' : '#1E2429';
+  drawRoundedRect(ctx, margin + 36, y + 30, badgeW, 40, 20);
   ctx.fill();
   ctx.fillStyle = palette.accentOnDark;
-  ctx.font = cardFont(700, 21);
   ctx.textBaseline = 'middle';
-  ctx.fillText(
-    `${formatChatTypeRu(report.chatType)} · Итоги`,
-    margin + 54,
-    y + 50,
-  );
+  ctx.fillText(badgeText, margin + 54, y + 50, badgeW - 32);
 
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#FFFFFF';
@@ -1595,7 +2040,7 @@ function createA4Canvas(): {
 export function renderReportPdfPages(
   report: AnalysisReport,
 ): HTMLCanvasElement[] {
-  const palette = LIGHT_PALETTE;
+  const palette = getCardPalette('light', report.nominationStyle);
   const pages: HTMLCanvasElement[] = [];
   const margin = 72;
 
@@ -1608,7 +2053,9 @@ export function renderReportPdfPages(
   p1.ctx.font = `700 22px ${FONT_STACK}`;
   p1.ctx.textBaseline = 'top';
   p1.ctx.fillText(
-    `${formatChatTypeRu(report.chatType)} · Годовые итоги`,
+    report.nominationStyle === 'love'
+      ? `Любимые · ${formatChatTypeRu(report.chatType)}`
+      : `${formatChatTypeRu(report.chatType)} · Годовые итоги`,
     margin + 36,
     y + 34,
   );

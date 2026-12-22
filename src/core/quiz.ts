@@ -333,6 +333,127 @@ export function generateQuiz(report: AnalysisReport, config: QuizConfig): QuizQu
     }
   }
 
+  // 4. Вопросы для режима «Любимые»
+  if (report.coupleStats) {
+    const cs = report.coupleStats;
+    const allNames = people.map((p) => p.name);
+
+    if (cs.loveConfessions.totalMessages >= 3) {
+      const { options, correctIndex } = numericOptions(
+        cs.loveConfessions.totalMessages,
+        config.level,
+        rand,
+        (n) => `${formatInt(n)}`,
+        1,
+      );
+      candidates.push({
+        id: 'q-love-confessions',
+        category: 'numbers',
+        prompt: 'Сколько сообщений с прямыми признаниями в любви нашлось в этом срезе?',
+        options,
+        correctIndex,
+        explanation: `Найдено ${formatInt(cs.loveConfessions.totalMessages)} ${pluralize(cs.loveConfessions.totalMessages, 'сообщение', 'сообщения', 'сообщений')} с признаниями («люблю тебя», «обожаю тебя», «ily» и похожие).`,
+      });
+    }
+
+    if (people.length >= 2 && cs.loveConfessions.byParticipant.length >= 2) {
+      const firstLove = cs.loveConfessions.byParticipant[0]!;
+      const secondLove = cs.loveConfessions.byParticipant[1]!;
+      if (firstLove.count >= 2 && firstLove.count - secondLove.count >= 2) {
+        const built = textOptions(firstLove.participantName, allNames, rand);
+        if (built) {
+          candidates.push({
+            id: 'q-love-who',
+            category: 'who',
+            prompt: 'Кто чаще признавался в любви в этой переписке?',
+            options: built.options,
+            correctIndex: built.correctIndex,
+            explanation: `${firstLove.participantName}: ${formatInt(firstLove.count)} vs ${formatInt(secondLove.count)} у ${secondLove.participantName}.`,
+          });
+        }
+      }
+    }
+
+    if (cs.cuteWords.topWords.length >= 4) {
+      const topCute = cs.cuteWords.topWords[0]!;
+      const built = textOptions(
+        topCute.word,
+        cs.cuteWords.topWords.slice(1).map((w) => w.word),
+        rand,
+      );
+      if (built) {
+        candidates.push({
+          id: 'q-cute-word',
+          category: 'words',
+          prompt: 'Какое ласковое обращение встречалось в переписке чаще всего?',
+          options: built.options,
+          correctIndex: built.correctIndex,
+          explanation: `Лидер нежности — «${topCute.word}» (${formatInt(topCute.count)} раз).`,
+        });
+      }
+    }
+
+    if (cs.hearts.total >= 5) {
+      const { options, correctIndex } = numericOptions(
+        cs.hearts.total,
+        config.level,
+        rand,
+        (n) => `${formatInt(n)}`,
+        1,
+      );
+      candidates.push({
+        id: 'q-hearts-count',
+        category: 'numbers',
+        prompt: 'Сколько сердечек, поцелуев и объятий-эмодзи накопилось в чате?',
+        options,
+        correctIndex,
+        explanation: `Всего отправлено ${formatInt(cs.hearts.total)} ${pluralize(cs.hearts.total, 'сердечко', 'сердечка', 'сердечек')} и нежных эмодзи.`,
+      });
+    }
+
+    const morningRitual = cs.rituals.find((r) => r.key === 'goodMorning');
+    if (
+      people.length >= 2 &&
+      morningRitual &&
+      morningRitual.total >= 5 &&
+      morningRitual.byParticipant.length >= 2
+    ) {
+      const leaderMorning = morningRitual.byParticipant[0]!;
+      const runnerMorning = morningRitual.byParticipant[1]!;
+      if (leaderMorning.count - runnerMorning.count >= 2) {
+        const built = textOptions(leaderMorning.participantName, allNames, rand);
+        if (built) {
+          candidates.push({
+            id: 'q-ritual-morning',
+            category: 'who',
+            prompt: 'Кто чаще желал «доброе утро»?',
+            options: built.options,
+            correctIndex: built.correctIndex,
+            explanation: `${leaderMorning.participantName} написал(а) «доброе утро» ${formatInt(leaderMorning.count)} раз (против ${formatInt(runnerMorning.count)}).`,
+          });
+        }
+      }
+    }
+
+    if (cs.synchrony && !cs.synchrony.lowData) {
+      const { options, correctIndex } = numericOptions(
+        cs.synchrony.index,
+        config.level,
+        rand,
+        (n) => `${Math.min(100, Math.max(0, n))}%`,
+        1,
+      );
+      candidates.push({
+        id: 'q-sync-index',
+        category: 'numbers',
+        prompt: 'Какой индекс синхронности речи и ритма получился у вас двоих?',
+        options,
+        correctIndex,
+        explanation: `Индекс синхронности составил ${cs.synchrony.index}% (сходство словаря, стиля и времени активности).`,
+      });
+    }
+  }
+
   const byMode =
     config.mode === 'mixed'
       ? candidates

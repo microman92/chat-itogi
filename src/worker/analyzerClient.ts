@@ -109,6 +109,10 @@ export class AnalyzerClient {
     rawExport: unknown,
     sourceLabel: string,
     onProgress: (percent: number, stage: string, detail?: string) => void,
+    options?: {
+      initialChatName?: string;
+      initialStyle?: AnalysisFilters['nominationStyle'];
+    },
   ): Promise<LoadedSession> {
     return this.send<LoadedSession>(
       (requestId) => ({
@@ -116,6 +120,8 @@ export class AnalyzerClient {
         requestId,
         rawExport,
         sourceLabel,
+        initialChatName: options?.initialChatName,
+        initialStyle: options?.initialStyle,
       }),
       onProgress,
     );
